@@ -9,6 +9,7 @@ use reqwest::{Client, StatusCode, Url};
 use tokio::{runtime::Handle, sync::watch};
 
 const CONSENT: &str = "usage-consent.json";
+const WINDOWS_ORIGIN: &str = "https://metrics.rusttorrent.com/";
 const LAST_QUARTER: &str = "usage-last-quarter.json";
 const QUARTER_SECONDS: u64 = 15 * 60;
 const READY: &str = "/metrics/v1/ready.txt";
@@ -30,10 +31,60 @@ fn parse_origin(value: &str) -> Option<Url> {
     .then_some(url)
 }
 
+fn configured_origin(custom: Option<&str>, windows_release: bool, isolated: bool) -> Option<Url> {
+    if isolated {
+        return None;
+    }
+    match custom {
+        Some(value) => parse_origin(value),
+        None if windows_release => parse_origin(WINDOWS_ORIGIN),
+        None => None,
+    }
+}
+
+fn official_windows_release() -> bool {
+    cfg!(all(windows, not(debug_assertions)))
+        && option_env!("RUSTTORRENT_UPDATE_URL").is_none()
+        && option_env!("RUSTTORRENT_UPDATE_KEY").is_none()
+}
+
 pub(crate) fn origin() -> Option<&'static Url> {
-    static ORIGIN: LazyLock<Option<Url>> =
-        LazyLock::new(|| option_env!("RUSTTORRENT_USAGE_ORIGIN").and_then(parse_origin));
+    static ORIGIN: LazyLock<Option<Url>> = LazyLock::new(|| {
+        // No probe or activity request from test binaries, automation or isolated profiles.
+        let isolated = cfg!(test) || [
+            "RUSTTORRENT_DATA_DIR", "RUSTTORRENT_DISABLE_USAGE", "RUSTTORRENT_QA", "CI",
+        ].iter().any(|name| std::env::var_os(name).is_some());
+        configured_origin(option_env!("RUSTTORRENT_USAGE_ORIGIN"), official_windows_release(), isolated)
+    });
     ORIGIN.as_ref()
+}
+
+pub(crate) fn enabled_for_new_profiles() -> bool {
+    official_windows_release() && origin().is_some_and(|url| url.as_str() == WINDOWS_ORIGIN)
+}
+
+// Keep the default distinct from the explicit opt-in string. Older clients
+// will ignore this record. All versions interpret a saved null as disabled.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileDefault {
+    default_for: String,
+}
+
+#[cfg(any(windows, test))]
+fn initialize_default(dir: &Path) -> anyhow::Result<()> {
+    // Never replace an existing choice. A missing or incomplete record is off.
+    let file = fs::File::create_new(dir.join(CONSENT))?;
+    serde_json::to_writer(&file, &ProfileDefault { default_for: WINDOWS_ORIGIN.to_owned() })?;
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn initialize_new_profile(dir: &Path) {
+    if enabled_for_new_profiles() {
+        // Optional reporting must never prevent opening a download.
+        let _ = initialize_default(dir);
+    }
 }
 
 pub(crate) fn consent(dir: &Path) -> bool {
@@ -41,13 +92,19 @@ pub(crate) fn consent(dir: &Path) -> bool {
 }
 
 fn consent_for(dir: &Path, destination: Option<&Url>) -> bool {
+    saved_preference(dir, destination, enabled_for_new_profiles())
+}
+
+fn saved_preference(dir: &Path, destination: Option<&Url>, allow_default: bool) -> bool {
     let Some(destination) = destination else { return false };
-    // Earlier profiles stored a bare boolean. It cannot identify the recipient
-    // shown to the user, so those profiles need to opt in again.
-    fs::read(dir.join(CONSENT))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok())
-        .as_deref() == Some(destination.as_str())
+    let Ok(bytes) = fs::read(dir.join(CONSENT)) else { return false };
+    if let Ok(saved) = serde_json::from_slice::<String>(&bytes) {
+        return saved == destination.as_str();
+    }
+    // Legacy booleans, opt-outs, malformed files and other destinations stay off.
+    allow_default && destination.as_str() == WINDOWS_ORIGIN
+        && serde_json::from_slice::<ProfileDefault>(&bytes)
+            .is_ok_and(|saved| saved.default_for == destination.as_str())
 }
 
 pub(crate) fn save_consent(dir: &Path, enabled: bool) -> anyhow::Result<()> {

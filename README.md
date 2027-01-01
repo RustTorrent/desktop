@@ -10,13 +10,13 @@ RustTorrent is a native Windows torrent client written in Rust. Choose the files
 
 ## Install on Windows
 
-The first Windows x64 package is **0.198.0**. It installs for your Windows account and includes the player and codecs. The setup wizard is in Spanish. The app supports English, Spanish and French.
+**RustTorrent 0.199.0** installs for your Windows account and includes the player and codecs. The setup wizard is in Spanish. The app supports English, Spanish and French. New Windows profiles start with [usage statistics](#usage-statistics) enabled.
 
-1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.198.0), look for `RustTorrent-0.198.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
+1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.199.0), look for `RustTorrent-0.199.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
 2. **This MSI has no Windows publisher certificate.** Windows may show an unknown publisher. To check for download corruption, run this command in PowerShell from the folder containing the MSI.
 
    ```powershell
-   Get-FileHash .\RustTorrent-0.198.0-windows-x64.msi -Algorithm SHA256
+   Get-FileHash .\RustTorrent-0.199.0-windows-x64.msi -Algorithm SHA256
    ```
 
    Compare the hash with the MSI entry in `SHA256SUMS.txt`. Stop if they differ. A checksum alone cannot authenticate the publisher.
@@ -24,13 +24,15 @@ The first Windows x64 package is **0.198.0**. It installs for your Windows accou
 
 ### Updates
 
-Open **Settings → Updates** to check for a new version or change automatic installation. The official Windows build reads the [release catalogue](https://rusttorrent.com/versions/windows.json) and [update manifest](https://rusttorrent.com/updates/latest.json) from rusttorrent.com. Installers come from GitHub Releases. The updater verifies the package against the [embedded public key](src-tauri/update.pub) and checks the signed version and installer type before installation. This signature is separate from Windows Authenticode.
+Open **Settings → Updates** to check for a new version or change automatic installation. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
+
+Installers come from [GitHub Releases](https://github.com/RustTorrent/desktop/releases). Before installation, the updater verifies the package against the [embedded public key](src-tauri/update.pub) and checks the signed version and installer type. This signature is separate from Windows Authenticode.
 
 To check a manually downloaded installer using a trusted checkout of this repository, save the matching release’s `latest.json` beside the MSI. Run the following from the checkout with Python 3.11 or later in a virtual environment.
 
 ```powershell
 python -m pip install PyNaCl
-python scripts/verify_windows_release.py .\RustTorrent-0.198.0-windows-x64.msi .\latest.json
+python scripts/verify_windows_release.py .\RustTorrent-0.199.0-windows-x64.msi .\latest.json
 ```
 
 ## Start a transfer
@@ -56,11 +58,21 @@ Peers and trackers can see your IP address. RustTorrent starts outbound connecti
 
 To investigate a problem, open **Settings → Diagnostics → Open log folder**. The local `debug.log` records incident categories and times. When reporting a problem, include the application version, Windows version and steps to reproduce it. Remove personal paths, peer addresses, magnet links and private tracker URLs from screenshots and reports.
 
+### Usage statistics
+
+On a new Windows profile, RustTorrent counts launches and activity by default. To stop reporting, turn off **Settings → Diagnostics → Share usage statistics** and select **Save**. Upgrading an existing profile keeps your choice. If the profile had no saved preference, reporting stays off.
+
+While enabled, the app checks that `https://metrics.rusttorrent.com` is ready, then sends a request for each launch. It also reports activity at most once per UTC day and once per 15-minute UTC interval, including time in the system tray. The app remembers the last interval locally to avoid counting a restart twice in the same interval.
+
+Each request uses a fixed path for its event. It carries no profile or device identifier, torrent metadata, file paths, clipboard contents or diagnostic logs. Cloudflare processes the connection IP address in transit. The RustTorrent metrics service does not store IP addresses.
+
+The service keeps aggregate counts for 90 days. The dashboard shows daily totals and a 15-minute breakdown for the latest 48 hours. These counts estimate active profiles. One person can use several profiles, and offline activity can go uncounted.
+
 ## Build from source
 
 Use a Windows x64 machine with Git, the Rust MSVC toolchain (Rust 1.92 or newer), Visual Studio C++ Build Tools with the Windows SDK, and Python 3.11 or newer. Install CMake and Ninja for native dependencies. A local build needs no release credentials or signing keys.
 
-Run these commands in PowerShell. The first build downloads Rust dependencies and the media runtime.
+Run these commands in PowerShell. The first build downloads Rust dependencies and the media runtime. To skip usage reporting, set `$env:RUSTTORRENT_DISABLE_USAGE = "1"` in the same PowerShell session before launching the client.
 
 ```powershell
 git clone https://github.com/RustTorrent/desktop.git
@@ -72,7 +84,7 @@ cargo run --release --locked -p rusttorrent
 
 The preparation script verifies the VideoLAN downloads against the [media manifest](src-tauri/media-engine.json) and places libVLC and its plugins beside the executable. If you set `CARGO_TARGET_DIR`, pass its `release` subdirectory to `--run-dir` instead. Keep the `media` folder with `rusttorrent.exe` when moving a local build.
 
-Run the workspace tests from the repository root.
+Run the workspace tests from the repository root. Rust tests and isolated profiles using `RUSTTORRENT_DATA_DIR` skip usage reporting.
 
 ```powershell
 cargo test --release --locked --workspace

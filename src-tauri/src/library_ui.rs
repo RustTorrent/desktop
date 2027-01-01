@@ -67,8 +67,11 @@ pub(crate) fn startup_theme(ctx: &Context, state_dir: &std::path::Path) { ViewPr
 #[cfg(windows)]
 pub(crate) fn initialize_windows_view(state_dir: &std::path::Path) -> anyhow::Result<()> {
     // Called by the lock holder before diagnostics or the engine writes profile data.
-    if fresh_windows_profile(state_dir)? && crate::windows_startup::enabled().unwrap_or(false) {
-        ViewPrefs { close_to_tray: true, ..Default::default() }.save(state_dir)?;
+    if fresh_windows_profile(state_dir)? {
+        if crate::windows_startup::enabled().unwrap_or(false) {
+            ViewPrefs { close_to_tray: true, ..Default::default() }.save(state_dir)?;
+        }
+        crate::usage::initialize_new_profile(state_dir);
     }
     Ok(())
 }
@@ -101,6 +104,12 @@ fn first_run_tray_defaults_allow_shell_requests_that_arrived_before_the_window()
     std::fs::create_dir(&inbox)?;
     std::fs::write(inbox.join("first.json"), b"[]")?;
     assert!(fresh_windows_profile(dir)?);
+    for previous in ["usage-consent.json", "usage-last-quarter.json", "debug.log"] {
+        let path = dir.join(previous);
+        std::fs::write(&path, b"null")?;
+        assert!(!fresh_windows_profile(dir)?);
+        std::fs::remove_file(path)?;
+    }
     std::fs::write(dir.join("view.json"), b"{}")?;
     assert!(!fresh_windows_profile(dir)?);
     Ok(())

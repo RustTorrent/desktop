@@ -44,7 +44,7 @@ impl Channel {
 fn public_windows_release_checks_the_cloudflare_manifest_with_the_embedded_key() {
     if option_env!("RUSTTORRENT_UPDATE_URL").is_none() && option_env!("RUSTTORRENT_UPDATE_KEY").is_none() {
         let channel = CHANNEL.as_ref().expect("Windows release update channel");
-        assert_eq!(channel.endpoint.as_str(), "https://rusttorrent.com/updates/latest.json");
+        assert_eq!(channel.endpoint.as_str(), "https://updates.rusttorrent.com/latest.json");
     }
 }
 
@@ -53,7 +53,7 @@ static CHANNEL: LazyLock<Option<Channel>> = LazyLock::new(|| {
         (Some(url), Some(key)) => Channel::parse(url, key),
         (None, None) if cfg!(all(windows, not(debug_assertions))) => {
             let key = STANDARD.encode(include_str!("../update.pub").as_bytes());
-            Channel::parse("https://rusttorrent.com/updates/latest.json", &key)
+            Channel::parse("https://updates.rusttorrent.com/latest.json", &key)
         }
         // Never fall back to the public feed for a partially configured custom channel.
         _ => None,

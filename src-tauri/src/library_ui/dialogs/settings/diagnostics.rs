@@ -11,7 +11,9 @@ pub(in crate::library_ui::dialogs) fn page(
     target: Option<&str>,
 ) {
     let origin = crate::usage::origin();
-    let description = if origin.is_some() {
+    let description = if crate::usage::enabled_for_new_profiles() {
+        tr("Activo por defecto en perfiles nuevos. Cuenta aperturas y actividad por día e intervalos de 15 min UTC, incluso en la bandeja.")
+    } else if origin.is_some() {
         tr("Cuenta las aperturas y la actividad de este perfil por día y por intervalo de 15 minutos UTC, incluso en la bandeja del sistema.")
     } else {
         tr("Esta compilación no tiene un servidor de estadísticas configurado.")

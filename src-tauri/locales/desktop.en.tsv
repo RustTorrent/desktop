@@ -761,6 +761,7 @@ Trackers del magnet	Magnet trackers
 Otros trackers	Other trackers
 {0} intentos	{0} attempts
 Compartir estadísticas de uso	Share usage statistics
+Activo por defecto en perfiles nuevos. Cuenta aperturas y actividad por día e intervalos de 15 min UTC, incluso en la bandeja.	On by default for new profiles. Counts launches and activity by UTC day and 15-minute interval, including time in the tray.
 Cuenta las aperturas y la actividad de este perfil por día y por intervalo de 15 minutos UTC, incluso en la bandeja del sistema.	Counts launches and records whether this profile was active each day and each 15-minute UTC interval, including time in the system tray.
 El servidor {0} recibe el tipo de evento y ve la IP de conexión. Las solicitudes no incluyen identificadores, torrents ni rutas de archivos.	The server at {0} receives the event type and sees the connection IP address. Requests contain no identifiers, torrents or file paths.
 Esta compilación no tiene un servidor de estadísticas configurado.	This build has no usage statistics server configured.

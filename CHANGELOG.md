@@ -1,5 +1,18 @@
 # RustTorrent changelog
 
+## 0.199.0 — 2027-01-02
+
+### Windows updates
+
+- RustTorrent now checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for a new installer. The [previous address](https://rusttorrent.com/updates/latest.json) stays active for 0.198.0. Existing users can upgrade from **Settings → Updates**.
+- The Windows x64 installer remains on [GitHub Releases](https://github.com/RustTorrent/desktop/releases/tag/v0.199.0). The updater checks its detached signature. For a manual install, follow the [download and verification steps](README.md#install-on-windows).
+
+### Usage statistics
+
+- New Windows profiles start with usage reporting enabled. Existing profiles keep their previous setting. To opt out, turn off **Settings → Diagnostics → Share usage statistics** and select **Save**.
+- The [activity counts](README.md#usage-statistics) cover launches, daily activity and 15-minute intervals in UTC, including time in the tray. The service keeps aggregate counts for 90 days and shows the latest 48 hours in 15-minute intervals.
+- Requests contain no profile or device identifier. Cloudflare processes the connection IP address in transit. The RustTorrent metrics service does not store it.
+
 ## 0.198.0 — 2027-01-02
 
 First public distribution for **Windows x64**. The per-user MSI includes libVLC 3.0.24 and the playback codecs. The updater verifies a detached signature. The MSI has no Windows publisher certificate. See the [installation and checksum instructions](README.md#install-on-windows).

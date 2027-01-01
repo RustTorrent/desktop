@@ -7,6 +7,52 @@ use axum::{
 use tokio::{net::TcpListener, sync::mpsc, time::timeout};
 
 #[test]
+fn windows_release_has_a_fixed_origin_and_tests_never_start_the_reporter() {
+    assert_eq!(configured_origin(None, true, false).unwrap().as_str(), WINDOWS_ORIGIN);
+    assert!(configured_origin(None, false, false).is_none());
+    assert!(configured_origin(Some(""), true, false).is_none());
+    assert!(configured_origin(Some("https://example.org/path"), true, false).is_none());
+    for custom in [None, Some(WINDOWS_ORIGIN), Some("https://other.example.org/")] {
+        assert!(configured_origin(custom, true, true).is_none());
+    }
+    assert!(origin().is_none());
+    assert!(!enabled_for_new_profiles());
+}
+
+#[test]
+fn a_new_default_never_overwrites_an_opt_out_or_moves_to_another_recipient() -> anyhow::Result<()> {
+    let profile = tempfile::tempdir()?;
+    let dir = profile.path();
+    let official = Url::parse(WINDOWS_ORIGIN)?;
+    let changed = Url::parse("https://other.example.org/")?;
+    let enabled = || saved_preference(dir, Some(&official), true);
+    // Profiles predating this release do not get a default on a missing file.
+    assert!(!enabled());
+    initialize_default(dir)?;
+    assert!(enabled());
+    assert!(!saved_preference(dir, Some(&official), false));
+    assert!(!saved_preference(dir, Some(&changed), true));
+    // A downgrade must not mistake the profile default for an explicit opt-in.
+    let file = dir.join(CONSENT);
+    assert!(serde_json::from_slice::<String>(&fs::read(&file)?).is_err());
+    save_consent_for(dir, false, Some(&official))?;
+    assert_eq!(fs::read_to_string(&file)?, "null");
+    assert!(initialize_default(dir).is_err());
+    assert!(!enabled());
+    for existing in ["false", "true", "invalid", "", r#"{"default_for":"https://other.example.org/"}"#] {
+        fs::write(&file, existing)?;
+        assert!(initialize_default(dir).is_err());
+        assert_eq!(fs::read_to_string(&file)?, existing);
+        assert!(!enabled());
+    }
+    save_consent_for(dir, true, Some(&official))?;
+    assert!(enabled());
+    assert!(saved_preference(dir, Some(&official), false));
+    assert!(!saved_preference(dir, Some(&changed), true));
+    Ok(())
+}
+
+#[test]
 fn only_https_origins_without_credentials_paths_or_metadata_are_accepted() {
     assert!(parse_origin("https://metrics.example.org").is_some());
     for invalid in [
