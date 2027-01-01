@@ -321,7 +321,8 @@ mod tests {
             let old = instant.get();
             instant.set(Clock { monotonic: old.monotonic + delta, wall: old.wall + delta });
             monitor.set_automatic(true);
-            assert!(futures_util::poll!(run.as_mut()).is_pending());
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(run.as_mut().poll(&mut context).is_pending());
             checked.get()
         };
         assert_eq!(poll(Duration::ZERO), 1);
