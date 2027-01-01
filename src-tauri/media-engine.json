@@ -1,0 +1,28 @@
+{
+  "runtime_dir": "media/libvlc-3",
+  "plugins": {
+    "groups": [
+      "audio_filter", "audio_mixer", "audio_output", "codec", "demux", "packetizer",
+      "spu", "stream_filter", "text_renderer", "video_chroma", "video_filter"
+    ],
+    "modules": [
+      "access/libhttp", "access/libhttps", "access/libfilesystem", "access/libattachment", "access/libimem",
+      "control/libdummy", "misc/libgnutls", "video_output/libvmem",
+      "stream_out/libstream_out_chromecast", "stream_out/libstream_out_standard",
+      "stream_out/libstream_out_transcode", "stream_out/libstream_out_smem", "services_discovery/libmicrodns"
+    ]
+  },
+  "windows_x64": {
+    "version": "3.0.24",
+    "plugin_index_sha256": "18f3812b9c7657a7468e78c8f4efdd0503d45d1530e3c679cd1c6948b5faac08",
+    "plugin_groups": ["d3d9", "d3d11", "stream_extractor"],
+    "plugin_modules": [],
+    "archive_sha256": "fcf30850371ad10c9373cc4f0f4501e7dee49e3e9ae9f20c72fb2661a1ca6323",
+    "source_sha256": "e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf",
+    "source_tree_sha256": "aedf9b55ef48345e11312adca41f9670f9a1a3b597bf4202a5d5da320f2b6bd5"
+  },
+  "linux_x64": {
+    "plugin_groups": ["vaapi", "vdpau"],
+    "plugin_modules": ["services_discovery/libavahi"]
+  }
+}

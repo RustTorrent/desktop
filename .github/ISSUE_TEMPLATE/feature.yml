@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement to a RustTorrent workflow.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is public. Use a fictional example and leave out personal files, download links and tracker details.
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Describe the steps you take today and where you run into trouble.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a better result look like?
+      description: Give an example of how you would use the change.
+    validations:
+      required: true

@@ -1,0 +1,195 @@
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use reqwest::{Client, StatusCode, Url};
+use tokio::{runtime::Handle, sync::watch};
+
+const CONSENT: &str = "usage-consent.json";
+const LAST_QUARTER: &str = "usage-last-quarter.json";
+const QUARTER_SECONDS: u64 = 15 * 60;
+const READY: &str = "/metrics/v1/ready.txt";
+const OPEN: &str = "/metrics/v1/open.txt";
+const ACTIVE_DAY: &str = "/metrics/v1/active-day.txt";
+const ACTIVE_QUARTER: &str = "/metrics/v1/active-quarter.txt";
+const USER_AGENT: &str = "RustTorrent-Usage/1";
+const PROBE_DELAY: Duration = Duration::from_secs(QUARTER_SECONDS);
+
+fn parse_origin(value: &str) -> Option<Url> {
+    let url = Url::parse(value).ok()?;
+    (url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none())
+    .then_some(url)
+}
+
+pub(crate) fn origin() -> Option<&'static Url> {
+    static ORIGIN: LazyLock<Option<Url>> =
+        LazyLock::new(|| option_env!("RUSTTORRENT_USAGE_ORIGIN").and_then(parse_origin));
+    ORIGIN.as_ref()
+}
+
+pub(crate) fn consent(dir: &Path) -> bool {
+    consent_for(dir, origin())
+}
+
+fn consent_for(dir: &Path, destination: Option<&Url>) -> bool {
+    let Some(destination) = destination else { return false };
+    // Earlier profiles stored a bare boolean. It cannot identify the recipient
+    // shown to the user, so those profiles need to opt in again.
+    fs::read(dir.join(CONSENT))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok())
+        .as_deref() == Some(destination.as_str())
+}
+
+pub(crate) fn save_consent(dir: &Path, enabled: bool) -> anyhow::Result<()> {
+    save_consent_for(dir, enabled, origin())
+}
+
+fn save_consent_for(dir: &Path, enabled: bool, destination: Option<&Url>) -> anyhow::Result<()> {
+    anyhow::ensure!(!enabled || destination.is_some(), "Esta compilación no tiene un servidor de estadísticas configurado.");
+    let recipient = destination.filter(|_| enabled).map(Url::as_str);
+    crate::folders::write_json(&dir.join(CONSENT), &recipient)
+}
+
+pub(crate) fn start(profile: &Path, runtime: &Handle) -> Option<watch::Sender<bool>> {
+    let origin = origin()?.clone();
+    let (tx, rx) = watch::channel(consent(profile));
+    runtime.spawn(run(profile.to_owned(), origin, rx, PROBE_DELAY));
+    Some(tx)
+}
+
+async fn run(
+    profile: PathBuf,
+    origin: Url,
+    mut consent: watch::Receiver<bool>,
+    probe_delay: Duration,
+) {
+    let mut opened = false;
+    loop {
+        let enabled = *consent.borrow_and_update();
+        if enabled {
+            tokio::select! {
+                biased;
+                changed = consent.changed() => {
+                    if changed.is_err() { return }
+                    continue;
+                }
+                _ = report(&profile, &origin, &mut opened, probe_delay) => {}
+            }
+        }
+        if consent.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+fn resource(origin: &Url, path: &str) -> Url {
+    let mut url = origin.clone();
+    url.set_path(path);
+    url
+}
+
+async fn ready(client: &Client, origin: &Url) -> Result<bool, reqwest::Error> {
+    let mut response = client.get(resource(origin, READY)).send().await?;
+    if response.status() != StatusCode::OK {
+        return Ok(false);
+    }
+    let mut marker = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if marker.len() + chunk.len() > 32 {
+            return Ok(false);
+        }
+        marker.extend_from_slice(&chunk);
+    }
+    Ok(matches!(
+        marker.as_slice(),
+        b"rusttorrent-metrics-v1" | b"rusttorrent-metrics-v1\n" | b"rusttorrent-metrics-v1\r\n"
+    ))
+}
+
+// The primary process holds the profile's session lock. Reserve a bucket on disk before
+// sending so a failed response, a restart or a toggle cannot double-count the profile.
+fn reserve(profile: &Path, quarter: u64) -> anyhow::Result<Option<bool>> {
+    let path = profile.join(LAST_QUARTER);
+    let previous: Option<u64> = match fs::read(&path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(value) => Some(value),
+            Err(_) => {
+                // Activity for the current bucket is unknown. Resume next quarter.
+                crate::folders::write_json(&path, &quarter)?;
+                return Ok(None);
+            }
+        },
+        Err(err) if err.kind() == io::ErrorKind::NotFound => None,
+        Err(err) => return Err(err.into()),
+    };
+    if previous.is_some_and(|last| last >= quarter) {
+        return Ok(None);
+    }
+    crate::folders::write_json(&path, &quarter)?;
+    let new_day = previous.is_none_or(|last| last / 96 < quarter / 96);
+    Ok(Some(new_day))
+}
+
+async fn report(
+    profile: &Path,
+    origin: &Url,
+    opened: &mut bool,
+    probe_delay: Duration,
+) -> Option<()> {
+    let client = Client::builder()
+        .user_agent(USER_AGENT)
+        .referer(false)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .ok()?;
+    let mut backoff = probe_delay;
+    let max_delay = probe_delay * 4;
+    loop {
+        match ready(&client, origin).await {
+            Ok(true) => break,
+            Ok(false) => backoff = max_delay,
+            Err(_) => {}
+        }
+        tokio::time::sleep(backoff).await;
+        backoff = (backoff * 2).min(max_delay);
+    }
+    let send = |path| client.get(resource(origin, path)).send();
+    if !*opened {
+        *opened = true;
+        let _ = send(OPEN).await;
+    }
+    let mut attempted = None;
+    loop {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+        let quarter = now / QUARTER_SECONDS;
+        if attempted != Some(quarter) {
+            attempted = Some(quarter);
+            if let Ok(Some(first_today)) = reserve(profile, quarter) {
+                if first_today {
+                    let _ = send(ACTIVE_DAY).await;
+                }
+                let _ = send(ACTIVE_QUARTER).await;
+            }
+        }
+        // Recheck the wall clock after sleep or a clock adjustment. Never replay past buckets.
+        tokio::time::sleep(Duration::from_secs(
+            (QUARTER_SECONDS - now % QUARTER_SECONDS).min(60),
+        ))
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,5 @@
+{
+  "build": {
+    "beforeBundleCommand": "python scripts/prepare_vlc.py"
+  }
+}

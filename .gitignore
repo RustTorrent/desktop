@@ -1,0 +1,38 @@
+# Cargo, packaging and generated media
+/target/
+/dist/
+/src-tauri/target/
+/src-tauri/resources/
+/src-tauri/gen/
+*.msi
+*.msi.sig
+*.wixpdb
+*.wixobj
+*.AppImage
+*.pdb
+*.dmp
+*.log
+*.tmp
+*.tar.*
+*.zip
+
+# Local configuration and credentials
+/.local/
+/.qa/
+.env
+.env.*
+*.key
+*.pfx
+*.pem
+*.dpapi
+
+# Developer tools and test output
+/.idea/
+/.vscode/
+/node_modules/
+/test-results/
+/screenshots/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

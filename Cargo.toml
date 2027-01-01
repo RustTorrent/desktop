@@ -1,0 +1,13 @@
+[workspace]
+members = ["src-tauri", "vendor/librqbit-tracker-comms"]
+default-members = ["src-tauri"]
+resolver = "3"
+
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }
+librqbit = { path = "vendor/librqbit" }
+librqbit-tracker-comms = { path = "vendor/librqbit-tracker-comms" }
+
+[profile.release]
+strip = "symbols"
+

@@ -1,0 +1,35 @@
+# RustTorrent changelog
+
+## 0.198.0 — 2027-01-02
+
+First public distribution for **Windows x64**. The per-user MSI includes libVLC 3.0.24 and the playback codecs. The updater verifies a detached signature. The MSI has no Windows publisher certificate. See the [installation and checksum instructions](README.md#install-on-windows).
+
+### Library and transfers
+
+- Open a `.torrent` or paste magnet links, one per line. Review the file selection, priorities, destination and estimated disk space before starting.
+- Right-click one transfer to open its download folder or choose files. **Ctrl+Enter** opens the folder directly. **Shift+F10** opens the same menu from the keyboard.
+- In **Files**, press **Ctrl+C** to copy relative paths in the order shown. A selected folder takes one line. **Copy names** keeps duplicate filenames, even when they come from different folders.
+- In **Advanced options**, copy a transfer’s location, name or info hash. The status bar confirms the type of data without displaying the value. Group copies also show the count. Each new confirmation immediately replaces the previous one.
+- Inspect connected peers, tracker reports and missing pieces separately. Edit, reorder or remove trackers and undo changes before saving.
+
+### Playback and Windows
+
+- Start playback during a download. When you seek again while waiting for data, the player prioritizes the latest position. **Playback statistics** shows the read buffer.
+- Pick audio tracks and subtitles, adjust their timing and resume an episode from **Continue watching**. Save a scene to return to a particular moment.
+- Set a weekly speed schedule or switch profiles temporarily from the notification area. Choose whether to launch at sign-in and keep transfers running after closing the window.
+- Use **Settings → Windows** to open Windows default app settings for `.torrent` files and `magnet:` links. Review incidents under **Settings → Diagnostics**.
+
+## Earlier milestones
+
+These milestones trace the work included in the first public package. Earlier version numbers refer to internal builds.
+
+| Version | Change |
+| --- | --- |
+| 0.197.0 | Added file and folder menus with ordered, relative-path copying. |
+| 0.196.0 | Moved folder access and file selection to the first level of the transfer menu. |
+| 0.195.0 | Added undo and redo for tracker edits, including a change of primary tracker. |
+| 0.193.0 | Prioritized the latest seek when a playback request was still waiting for a piece. |
+| 0.190.0 | Preserved the chosen external subtitle file and timing on replay within the same session. |
+| 0.186.0 | Protected the surviving copy when a move between drives was interrupted. |
+| 0.182.0 | Added a preview of the file count and size before applying a range selection. |
+| 0.20.0 | Kept changes made in the library when saving unrelated edits in a separate file selection window. |

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?if $(sys.BUILDARCH)="x86"?>
+  <?define Win64 = "no" ?>
+<?else?>
+  <?define Win64 = "yes" ?>
+<?endif?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="{{product_name}} (usuario actual)" Manufacturer="{{manufacturer}}"
+           Version="{{version}}" Language="!(loc.TauriLanguage)" UpgradeCode="{{upgrade_code}}">
+    <Package Id="*" InstallerVersion="450" Compressed="yes" InstallScope="perUser"
+             InstallPrivileges="limited" SummaryCodepage="!(loc.TauriCodepage)" />
+    <Media Id="1" Cabinet="rusttorrent.cab" EmbedCab="yes" />
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="!(loc.DowngradeErrorMessage)" />
+    <Condition Message="Este paquete de RustTorrent se instala para la cuenta actual.">NOT ALLUSERS</Condition>
+    <Property Id="AUTOLAUNCHAPP" Secure="yes" />
+    <Property Id="RUSTTORRENTSTARTINTRAY" Secure="yes" />
+    <Property Id="RT_SKIP_STARTUP" Secure="yes" />
+    <Property Id="RtStartAtLogon" Value="1" />
+    <Property Id="RT_REGISTERED_STARTUP" Secure="yes">
+      <RegistrySearch Id="CurrentUserStartup" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                      Name="RustTorrent" Type="raw" Win64="$(var.Win64)" />
+    </Property>
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+    <Icon Id="ProductIcon" SourceFile="{{icon_path}}" />
+    <WixVariable Id="WixUIBannerBmp" Value="{{banner_path}}" />
+    <WixVariable Id="WixUIDialogBmp" Value="{{dialog_image_path}}" />
+
+    <!-- Only reuse paths saved by this installation family. -->
+    <Property Id="INSTALLDIR" Secure="yes">
+      <RegistrySearch Id="CurrentUserInstallPath" Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall"
+                      Name="InstallDir" Type="raw" Win64="$(var.Win64)" />
+    </Property>
+    <Property Id="RT_PREVIOUS_INSTALLDIR" Secure="yes">
+      <RegistrySearchRef Id="CurrentUserInstallPath" />
+    </Property>
+    <Property Id="RT_MACHINE_EDITION">
+      <RegistrySearch Id="MachineOpenCommand" Root="HKLM"
+                      Key="Software\Classes\RustTorrent.Torrent\shell\open\command" Type="raw" Win64="$(var.Win64)" />
+    </Property>
+    <Property Id="DESKTOPSHORTCUTEXISTS" Secure="yes">
+      <DirectorySearch Id="DesktopShortcutSearch" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Name="RustTorrent.lnk" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchApp)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchApplication" FileKey="Path" ExeCommand="" Impersonate="yes" Return="asyncNoWait" />
+    <CustomAction Id="LaunchApplicationInTray" FileKey="Path" ExeCommand="--startup-tray" Impersonate="yes" Return="asyncNoWait" />
+    <SetProperty Id="RtLegacyStartup" Value="&quot;[INSTALLDIR]rusttorrent.exe&quot;" After="CostFinalize" Sequence="execute" />
+    <SetProperty Id="RtExpectedStartup" Value="&quot;[INSTALLDIR]rusttorrent.exe&quot; --startup-tray" After="CostFinalize" Sequence="execute" />
+    <CustomAction Id="InstallStartup" FileKey="Path" ExeCommand="--restore-startup-registration"
+                  Execute="commit" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="MigrateStartup" FileKey="Path" ExeCommand="--migrate-startup-registration &quot;[RT_PREVIOUS_INSTALLDIR]rusttorrent.exe&quot;"
+                  Execute="commit" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RollbackLegacyStartupRemoval" FileKey="Path" ExeCommand="--restore-legacy-startup-registration"
+                  Execute="rollback" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RollbackStartupRemoval" FileKey="Path" ExeCommand="--restore-startup-registration"
+                  Execute="rollback" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RemoveOwnedStartup" FileKey="Path" ExeCommand="--remove-startup-registration"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="InstallStartup" After="InstallFiles">
+        NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE AND NOT RT_SKIP_STARTUP AND NOT RT_REGISTERED_STARTUP
+      </Custom>
+      <Custom Action="MigrateStartup" After="InstallFiles">
+        NOT Installed AND WIX_UPGRADE_DETECTED AND NOT REMOVE AND RT_PREVIOUS_INSTALLDIR AND RT_REGISTERED_STARTUP
+      </Custom>
+      <Custom Action="RollbackLegacyStartupRemoval" Before="RemoveOwnedStartup">
+        Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND RT_REGISTERED_STARTUP ~= RtLegacyStartup
+      </Custom>
+      <Custom Action="RollbackStartupRemoval" Before="RemoveOwnedStartup">
+        Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND RT_REGISTERED_STARTUP ~= RtExpectedStartup
+      </Custom>
+      <Custom Action="RemoveOwnedStartup" Before="RemoveFiles">
+        Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND (RT_REGISTERED_STARTUP ~= RtExpectedStartup OR RT_REGISTERED_STARTUP ~= RtLegacyStartup)
+      </Custom>
+      <Custom Action="LaunchApplication" After="InstallFinalize">AUTOLAUNCHAPP AND NOT RUSTTORRENTSTARTINTRAY AND NOT Installed AND NOT REMOVE</Custom>
+      <Custom Action="LaunchApplicationInTray" After="InstallFinalize">AUTOLAUNCHAPP AND RUSTTORRENTSTARTINTRAY AND NOT Installed AND NOT REMOVE</Custom>
+    </InstallExecuteSequence>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize" />
+
+    <UI>
+      <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">1</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+    </UI>
+    <UIRef Id="WixUI_InstallDir" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserPrograms" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="RustTorrent" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="RustTorrent" />
+      </Directory>
+      <Directory Id="DesktopFolder" />
+    </Directory>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="Path" Guid="F49F97E3-EA31-5177-9414-E595DDF3DB4F" Win64="$(var.Win64)">
+        <File Id="Path" Source="{{main_binary_path}}" Checksum="yes" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall"
+                       Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+        <RemoveFolder Id="RemoveProgramDirectory" On="uninstall" />
+        <RemoveFolder Id="RemoveEmptyUserPrograms" Directory="UserPrograms" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="StartMenu" Guid="4924EA42-7A46-5CB7-A1EE-C6FDAC9F56DA" Win64="$(var.Win64)">
+        <Shortcut Id="StartMenuShortcut" Name="RustTorrent" Target="[!Path]" WorkingDirectory="INSTALLDIR">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="{{bundle_id}}" />
+        </Shortcut>
+        <RemoveFolder Id="RemoveStartMenuDirectory" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall" Name="StartMenu"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopLink" Guid="B51E68B4-8099-569F-AD58-BBEFFF56F96A" Win64="$(var.Win64)">
+        <Condition>NOT WIX_UPGRADE_DETECTED OR DESKTOPSHORTCUTEXISTS</Condition>
+        <Shortcut Id="DesktopShortcut" Name="RustTorrent" Target="[!Path]" WorkingDirectory="INSTALLDIR" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall" Name="DesktopShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="MainProgram" Title="RustTorrent" Level="1" Absent="disallow" AllowAdvertise="no"
+             ConfigurableDirectory="INSTALLDIR">
+      <ComponentRef Id="Path" />
+      <ComponentRef Id="StartMenu" />
+      <ComponentRef Id="DesktopLink" />
+      <ComponentGroupRef Id="RustTorrentWizard" />
+      <ComponentGroupRef Id="RustTorrentMedia" />
+    </Feature>
+  </Product>
+</Wix>

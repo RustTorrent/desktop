@@ -1,0 +1,1092 @@
+Perfil de velocidad	Profil de vitesse
+Usar Alternativo durante	Activer Alternatif pendant
+Usar Normal durante	Activer Normal pendant
+15 minutos	15 minutes
+1 hora	1 heure
+2 horas	2 heures
+Finalizar perfil temporal	Arrêter le profil temporaire
+Alternativo hasta las {0}	Alternatif jusqu’à {0}
+Normal hasta las {0}	Normal jusqu’à {0}
+Al terminar el perfil temporal · {0}	À la fin du profil temporaire · {0}
+Configurar límites…	Configurer les limites…
+Al guardar · {0} hasta las {1} de hoy	Après enregistrement · {0} jusqu’à {1} aujourd’hui
+Al guardar · {0} hasta mañana a las {1}	Après enregistrement · {0} jusqu’à demain à {1}
+Al guardar · {0} hasta el {1} a las {2}	Après enregistrement · {0} jusqu’au {1} à {2}
+El horario se desactivó fuera de esta ventana.	Le planning a été désactivé en dehors de cette fenêtre.
+En uso · {0}	Profil utilisé · {0}
+Cambiará a {0} hoy a las {1}	Passage au profil {0} aujourd’hui à {1}
+Cambiará a {0} mañana a las {1}	Passage au profil {0} demain à {1}
+Cambiará a {0} el {1} a las {2}	Passage au profil {0} le {1} à {2}
+%d/%m/%Y	%d/%m/%Y
+Horario · Alternativo	Horaire · Alternatif
+Horario · Normal	Horaire · Normal
+Seguir horario	Suivre l’horaire
+Horario	Horaire
+Horario guardado	Plage enregistrée
+Límites	Limites
+Revisar horario	Vérifier l’horaire
+Configurar horario…	Régler l’horaire…
+Programar el perfil alternativo	Programmer le profil alternatif
+Usa los límites alternativos en el horario guardado.	Appliquer les limites alternatives aux heures indiquées.
+Todos los días	Tous les jours
+{0} del día siguiente	{0} le lendemain
+{0} de bajada · {1} de subida	{0} en réception · {1} en envoi
+Ningún día seleccionado	Aucun jour sélectionné
+Marca los días en que empieza el horario.	Cochez les jours où la plage horaire commence.
+Desactivado · {0}	Désactivé · {0}
+{0} · {1}–{2}	{0} · {1}–{2}
+Editar límites del perfil	Profil à modifier
+Hora de inicio	Heure de début
+Hora de fin	Heure de fin
+Lunes	Lundi
+Martes	Mardi
+Miércoles	Mercredi
+Jueves	Jeudi
+Viernes	Vendredi
+Sábado	Samedi
+Domingo	Dimanche
+Lun	Lun
+Mar	Mar
+Mié	Mer
+Jue	Jeu
+Vie	Ven
+Sáb	Sam
+Dom	Dim
+Hora local. Fuera de este horario se usa el perfil normal.	Heure locale. Le profil normal s’applique en dehors de ces heures.
+Hora local. El perfil normal vuelve a activarse al día siguiente, a las {0}.	Heure locale. Le profil normal reprend le lendemain à {0}.
+Hora local	Heure locale
+Escribe la hora en formato HH:MM.	Saisissez l’heure au format HH:MM.
+Elige al menos un día de la semana.	Choisissez au moins un jour de la semaine.
+Las horas de inicio y fin deben ser distintas.	Choisissez des heures de début et de fin différentes.
+Introduce horas entre 00:00 y 23:59.	Saisissez des heures comprises entre 00:00 et 23:59.
+La selección de días de la semana no es válida.	La sélection des jours de la semaine est invalide.
+Perfil normal	Profil normal
+Perfil alternativo	Profil alternatif
+Normal	Normal
+Prioridad	Priorité
+Prioridad de descarga	Priorité de téléchargement
+Prioridad de los resultados	Priorité des résultats de recherche
+Prioridad de todos los archivos	Priorité de tous les fichiers
+Alta	Haute
+Baja	Basse
+Mixta	Mixte
+Prioridad alta	Priorité haute
+Prioridad normal	Priorité normale
+Prioridad baja	Priorité basse
+Prioridad mixta	Priorité mixte
+Archivo omitido. La prioridad se aplicará si lo incluyes.	Fichier ignoré. Sa priorité s’appliquera si vous l’incluez.
+{0} de {1} archivos incluidos. Los omitidos también guardan la prioridad.	{0} fichiers inclus sur {1}. La priorité est aussi enregistrée pour les fichiers ignorés.
+No se pudieron guardar los cambios de los archivos.	Impossible d’enregistrer vos choix de fichiers.
+Los archivos tienen prioridades distintas.	Ces fichiers ont des priorités différentes.
+Cambiar la prioridad de {0}	Changer la priorité de {0}
+{0} elementos seleccionados	{0} éléments sélectionnés
+Selección de archivos	Sélection de fichiers
+Seleccionar todo	Tout sélectionner
+Invertir selección	Inverser la sélection
+Quitar selección	Effacer la sélection
+Incluir en la descarga	Inclure dans le téléchargement
+Omitir de la descarga	Exclure du téléchargement
+Debe quedar al menos un archivo incluido en la descarga.	Au moins un fichier doit rester inclus dans le téléchargement.
+Un archivo no puede incluirse y omitirse a la vez.	Un fichier ne peut pas être à la fois inclus et ignoré.
+1 elemento seleccionado	1 élément sélectionné
+Fila seleccionada	Ligne sélectionnée
+Fila no seleccionada	Ligne non sélectionnée
+Selecciona un archivo o una carpeta para cambiar su prioridad.	Sélectionnez un fichier ou un dossier pour modifier sa priorité.
+Selecciona un resultado para cambiar su prioridad.	Sélectionnez un résultat pour changer sa priorité.
+Alternativo	Alternatif
+Reiniciar ahora	Redémarrer maintenant
+No se pudo restaurar {0}. Último valor guardado: {1}. Valor anterior: {2}. {3}	Impossible de rétablir {0}. Dernière valeur enregistrée : {1}. Valeur précédente : {2}. {3}
+Espacio disponible	Espace disponible
+{0} libres de {1}	{0} libres sur {1}
+Apariencia	Apparence
+Descargas	Téléchargements
+Conexión	Connexion
+Actualizaciones	Mises à jour
+Añadir en pausa de forma predeterminada	Ajouter les nouveaux torrents en pause par défaut
+Límites de velocidad	Limites de vitesse
+Versión instalada	Version installée
+Buscar un ajuste	Rechercher un réglage
+Ningún ajuste coincide con la búsqueda.	Aucun réglage ne correspond à la recherche.
+Se usará para las nuevas transferencias.	Les nouveaux transferts utiliseront ce dossier.
+Usar la carpeta predeterminada	Utiliser le dossier par défaut
+Puedes cambiarlo al añadir cada torrent.	Ce choix peut être modifié lors de l’ajout de chaque torrent.
+Otros pares pueden iniciar conexiones con este equipo.	Les autres pairs peuvent se connecter à cet ordinateur.
+Solo tu equipo inicia conexiones con otros pares.	Seul votre ordinateur établit les connexions avec les autres pairs.
+Idioma del sistema	Langue du système
+B	o
+KiB	Kio
+MiB	Mio
+GiB	Gio
+TiB	Tio
+ KiB/s	 Kio/s
+Idioma	Langue
+Tema	Thème
+Sistema	Système
+Claro	Clair
+Oscuro	Sombre
+Biblioteca	Bibliothèque
+Categorías	Catégories
+Categoría	Catégorie
+Nueva categoría	Nouvelle catégorie
+Nueva categoría…	Nouvelle catégorie…
+Crear categoría	Créer la catégorie
+Renombrar categoría	Renommer la catégorie
+Renombrar categoría…	Renommer la catégorie…
+Eliminar categoría	Supprimer la catégorie
+Eliminar categoría…	Supprimer la catégorie…
+Nombre de la categoría	Nom de la catégorie
+Sin categoría	Sans catégorie
+Sus transferencias se conservarán sin categoría.	Ses transferts seront conservés sans catégorie.
+Quitar transferencia…	Retirer le transfert…
+Escribe un nombre de categoría.	Saisissez un nom de catégorie.
+Ya existe una categoría con ese nombre.	Une catégorie porte déjà ce nom.
+La categoría ya no existe.	Cette catégorie n’existe plus.
+La transferencia ya no está en la biblioteca.	Ce transfert ne figure plus dans la bibliothèque.
+No se pudieron leer las categorías.	Impossible de lire les catégories.
+No se pudieron guardar las categorías.	Impossible d’enregistrer les catégories.
+Abrir torrent	Ouvrir un torrent
+Abrir archivo .torrent (Ctrl+O)	Ouvrir un fichier .torrent (Ctrl+O)
+Magnet	Magnet
+Añadir enlace magnet (Ctrl+L)	Ajouter un lien magnet (Ctrl+L)
+Reanudar	Reprendre
+Pausar	Mettre en pause
+Pausar selección	Suspendre la sélection
+Reanudar selección	Reprendre la sélection
+No se pudo pausar toda la selección.	Impossible de suspendre tous les transferts sélectionnés.
+No se pudo reanudar toda la selección.	Impossible de reprendre tous les transferts sélectionnés.
+Otra descarga necesita el espacio disponible en esta unidad.	Un autre téléchargement a besoin de l’espace disponible sur ce disque.
+Hay descargas en pausa. Revisa «Espacio en disco» para continuar.	Certains téléchargements sont en pause. Consultez « Espace disque » pour continuer.
+La transferencia está en estado de error. Usa Reintentar.	Le transfert est en erreur. Choisissez Réessayer.
+No se pudo guardar el estado de pausa de las transferencias.	Impossible d’enregistrer les transferts en pause.
+{0} transferencias seleccionadas	{0} transferts sélectionnés
+Quitar	Retirer
+Ajustes	Réglages
+Cerrar	Fermer
+Todas	Tous
+En curso	En cours
+En pausa	En pause
+Completadas	Terminés
+Transferencias	Transferts
+Buscar transferencia	Rechercher un transfert
+Buscar transferencia (F3)	Rechercher un transfert (F3)
+Vista	Affichage
+Densidad de filas	Densité des lignes
+Cómoda	Aérée
+Compacta	Compacte
+Mostrar seeders y leechers	Afficher les sources et les téléchargeurs
+Nombre	Nom
+Estado	État
+En cola	En attente
+Puesto	Rang
+Buscar…	Rechercher…
+Puesto {0} de {1}	Rang {0} sur {1}
+Orden de descarga	Ordre des téléchargements
+{0} de {1} con puesto en la cola	{0} sur {1} dans la file
+Usa un puesto ahora. Si están todos ocupados, otra descarga volverá a la cola.	Utiliser un emplacement maintenant. S’ils sont tous occupés, un autre téléchargement retournera dans la file.
+Mover al principio	Placer en tête
+Subir un puesto	Monter d’un rang
+Bajar un puesto	Descendre d’un rang
+Usar como principal	Définir comme principal
+Error {0} de {1}	Erreur {0} sur {1}
+Error anterior	Erreur précédente
+Error siguiente	Erreur suivante
+Revisar cambios	Vérifier les modifications
+Lista válida	Liste valide
+Quitar repetidos	Retirer les doublons
+Quita las líneas marcadas como repetidas. Puedes deshacer el cambio.	Supprime les lignes signalées comme doublons. Vous pouvez annuler cette modification.
+Alt+Inicio	Alt+Début
+Alt+Fin	Alt+Fin
+Mover al final	Placer en dernier
+Progreso	Progression
+Seeders	Sources
+Leechers	Téléchargeurs
+Tamaño	Taille
+Bajada	Réception
+Subida	Envoi
+Restante	Temps restant
+Arrastra un archivo .torrent aquí	Déposez un fichier .torrent ici
+Ninguna transferencia coincide	Aucun transfert correspondant
+Mostrando {0} de {1}	{0} sur {1} affichées
+Buscar en toda la biblioteca ({0})	Rechercher dans toute la bibliothèque ({0})
+Flecha abajo para ir al primer resultado	Flèche bas pour accéder au premier résultat
+Pega hashes o enlaces magnet para buscar sin añadir transferencias.	Collez des empreintes ou des liens magnet pour chercher sans ajouter de transfert.
+Verificando	Vérification
+Error	Erreur
+Compartiendo	Partage
+Completada	Terminé
+Descargando	Téléchargement
+Esperando datos	En attente de données
+Esperando pares	En attente de pairs
+Preparando	Préparation
+Archivos	Fichiers
+Pares	Pairs
+Trackers	Trackers
+Cerrar detalle	Fermer les détails
+Transferencia en pausa.	Transfert en pause.
+Aún no hay pares conectados.	Aucun pair connecté pour le moment.
+Dirección	Adresse
+Cliente	Client
+Tipo	Type
+Recibido	Reçu
+Enviado	Envoyé
+Seeder	Source
+Leecher	Téléchargeur
+Sin identificar	Inconnu
+Último anuncio por tracker	Dernière annonce par tracker
+Tracker	Tracker
+Antigüedad	Ancienneté
+Ahora	À l’instant
+Editar trackers…	Modifier les trackers…
+Gestionar este tracker…	Gérer ce tracker…
+Editar dirección	Modifier l’adresse
+Texto completo…	Texte intégral…
+Direcciones de trackers	Adresses des trackers
+Dirección del tracker	Adresse du tracker
+Lista completa de trackers	Liste complète des trackers
+Aplicar a la lista	Appliquer à la liste
+Volver a la lista	Revenir à la liste
+Principal	Principal
+{0} de {1} trackers	{0} sur {1} trackers
+Ningún tracker coincide	Aucun tracker correspondant
+No hay trackers	Aucun tracker
+El tracker de la línea {0} ya está en la lista.	Le tracker de la ligne {0} figure déjà dans la liste.
+Introduce una sola dirección de tracker.	Saisissez une seule adresse de tracker.
+La fila de tracker seleccionada ya no existe.	Le tracker sélectionné ne figure plus dans la liste.
+Introduce al menos una dirección de tracker.	Saisissez au moins une adresse de tracker.
+La línea {0} supera el límite de trackers del torrent.	La ligne {0} dépasse le nombre maximal de trackers pour ce torrent.
+Torrent privado · se consulta el primer tracker	Torrent privé · seul le premier tracker est interrogé
+Sin trackers.	Aucun tracker.
+Mover descarga a otra carpeta	Déplacer le téléchargement vers un autre dossier
+Ubicación	Emplacement
+Abrir carpeta de descarga	Ouvrir le dossier de téléchargement
+Copiar ubicación	Copier l’emplacement
+Mover…	Déplacer…
+Elegir archivos…	Choisir les fichiers…
+Archivo afectado	Fichier concerné
+Revisar archivo…	Examiner le fichier…
+Borrar búsqueda	Effacer la recherche
+Buscar en el torrent	Rechercher dans le torrent
+Buscar en todo el torrent (Ctrl+F)	Rechercher dans tout le torrent (Ctrl+F)
+Cancelar traslado	Annuler le déplacement
+No hay archivos que coincidan.	Aucun fichier correspondant.
+Sin archivos disponibles.	Aucun fichier disponible.
+1 archivo	1 fichier
+Omitido	Ignoré
+Omitida	Ignoré
+Sin verificar	Non vérifié
+Contenido	Contenu
+Reproducir	Lire
+Entrar en la carpeta	Ouvrir le dossier
+Ir a la carpeta	Aller au dossier
+Abrir carpeta en el sistema	Ouvrir dans le gestionnaire de fichiers
+Mostrar en el Explorador	Afficher dans l’Explorateur
+Disponible al completar la descarga del archivo.	Disponible une fois le fichier téléchargé.
+El archivo aún no está completamente descargado.	Le téléchargement de ce fichier est incomplet.
+El archivo del disco no coincide con el tamaño del torrent.	La taille du fichier sur le disque diffère de celle indiquée dans le torrent.
+Windows no pudo seleccionar el archivo en el Explorador. {0}	Windows n’a pas pu sélectionner le fichier dans l’Explorateur. {0}
+Copiar ruta relativa	Copier le chemin relatif
+Vídeo	Vidéo
+Audio	Audio
+Imagen	Image
+Subtítulos	Sous-titres
+Texto	Texte
+Documento	Document
+Archivo	Fichier
+Subir un nivel	Dossier parent
+Carpetas superiores	Dossiers parents
+Contenido del torrent	Contenu du torrent
+Descarga	Téléchargement
+Archivos BitTorrent	Fichiers BitTorrent
+Elegir carpeta de descargas	Choisir le dossier de téléchargement
+Añadir magnet	Ajouter un lien magnet
+Añadir torrent	Ajouter un torrent
+Elegir archivos	Choisir les fichiers
+Editar trackers	Modifier les trackers
+Quitar transferencia	Retirer le transfert
+Quitar transferencias	Retirer les transferts
+Quitar transferencias…	Retirer les transferts…
+Calculando los archivos en disco…	Vérification des fichiers sur le disque…
+Ubicaciones revisadas: {0} de {1}	Emplacements vérifiés : {0} sur {1}
+No se pudo calcular el inventario de archivos.	Impossible de vérifier les fichiers sur le disque.
+No se puede eliminar del disco toda la selección.	La vérification des fichiers a échoué pour une partie de la sélection.
+Ya se está quitando una de estas transferencias.	Le retrait d’un de ces transferts est déjà en cours.
+Transferencias retiradas: {0} de {1}.	Transferts retirés : {0} sur {1}.
+No se pudo quitar la transferencia.	Impossible de retirer le transfert.
+La transferencia se quitó con incidencias.	Le transfert a été retiré. Consultez les détails ci-dessous.
+La vista previa de los archivos ha cambiado. Vuelve a comprobarla antes de eliminar.	Les fichiers sur le disque ont changé. Rouvrez la fenêtre de confirmation pour les vérifier avant la suppression.
+Guardar	Enregistrer
+Enlace magnet	Lien magnet
+Varios enlaces	Plusieurs liens
+Un enlace	Un seul lien
+Enlaces magnet	Liens magnet
+Revisar enlaces	Examiner les liens
+Un enlace magnet por línea	Un lien magnet par ligne
+Para revisar: {0} · Repetidos: {1}	À examiner : {0} · Doublons : {1}
+Revisa el enlace de la línea {0}.	Vérifiez le lien à la ligne {0}.
+Línea {0} · Solo v2. Usa un magnet v1 o híbrido.	Ligne {0} · v2 seul. Utilisez un lien v1 ou hybride.
+Línea {0} · El enlace tiene dos hashes distintos.	Ligne {0} · Le lien contient deux empreintes incompatibles.
+Línea {0} · El enlace supera los {1} KiB.	Ligne {0} · Le lien dépasse {1} Kio.
+Este magnet solo incluye v2. Usa uno v1 o híbrido.	Ce lien est uniquement en v2. Utilisez un lien v1 ou hybride.
+El enlace tiene dos hashes distintos para la misma versión.	Ce lien contient deux empreintes incompatibles pour la même version.
+Pega bloques de hasta {0} KiB.	Collez jusqu’à {0} Kio à la fois.
+Abre un magnet nuevo con Ctrl+L para pegar una lista.	Ouvrez un nouveau magnet avec Ctrl+L pour coller une liste.
+Añadir trackers	Ajouter des trackers
+Una dirección por línea	Une adresse par ligne
+Ver archivos	Voir les fichiers
+Ver carpetas	Parcourir les dossiers
+Guardar en	Enregistrer dans
+Cambiar carpeta de destino	Changer le dossier de destination
+Opciones de destino	Options de destination
+Copiar ruta de la transferencia	Copier le chemin du dossier du transfert
+Cambiar…	Changer…
+Añadir en pausa	Ajouter en pause
+Añadir y esperar espacio	Ajouter et attendre de l’espace
+Torrent añadido. No se pudo activar la espera de espacio. {0}	Torrent ajouté. Impossible d’activer l’attente d’espace disque. {0}
+Añadir	Ajouter
+Una dirección HTTP, HTTPS o UDP por línea	Une adresse HTTP, HTTPS ou UDP par ligne
+Quitar de la biblioteca y conservar archivos	Retirer de la bibliothèque et conserver les fichiers
+Eliminar también los archivos del disco	Supprimer aussi les fichiers du disque
+Los archivos permanecerán en su carpeta actual.	Les fichiers resteront dans leur dossier actuel.
+Los archivos se eliminarán de forma permanente.	Les fichiers seront définitivement supprimés.
+Eliminar archivos	Supprimer les fichiers
+Carpeta de descargas	Dossier de téléchargement
+Predeterminada	Par défaut
+Red	Réseau
+Introduce un límite en KiB/s. Usa 0 para quitarlo.	Saisissez une limite en Kio/s. Indiquez 0 pour la supprimer.
+Límites para todas las transferencias.	Limites communes à tous les transferts.
+El horario elige el perfil activo.	Le planning choisit le profil actif.
+Aceptar conexiones entrantes y usar DHT	Accepter les connexions entrantes et utiliser la DHT
+Al reiniciar, otros pares podrán conectarse a tu equipo.	Au redémarrage, les pairs pourront se connecter à vous.
+Al reiniciar, tu equipo solo usará conexiones salientes.	Au redémarrage, seules les connexions sortantes seront permises.
+Buscar actualizaciones al iniciar y cada día	Rechercher les mises à jour au démarrage et chaque jour
+Activa la búsqueda periódica para poder elegir la instalación automática.	Activez la recherche périodique pour pouvoir choisir l’installation automatique.
+Instalar automáticamente cuando la biblioteca esté inactiva	Installer automatiquement lorsque la bibliothèque est inactive
+Buscar actualización	Rechercher une mise à jour
+Esta compilación de prueba se actualiza con el instalador.	Utilisez le programme d’installation pour mettre à jour cette version de test.
+Buscando los archivos del magnet…	Recherche des fichiers du lien magnet…
+Cancelar	Annuler
+Guardar y reiniciar	Enregistrer et redémarrer
+Buscar en los archivos	Rechercher des fichiers
+Buscar episodio o pista	Rechercher un épisode ou une piste
+Elegir qué reproducir	Choisir un fichier à lire
+Buscar por nombre o carpeta	Rechercher par nom ou dossier
+Buscar por archivo, carpeta o torrent	Rechercher par fichier, dossier ou torrent
+Selecciona un vídeo o una pista en Archivos para reproducirlo.	Sélectionnez une vidéo ou une piste audio dans Fichiers pour la lire.
+Marcar los trackers visibles	Cocher les trackers visibles
+Desmarcar los trackers visibles	Décocher les trackers visibles
+Hay más trackers marcados que plazas disponibles.	Le nombre de trackers cochés dépasse le nombre de places disponibles.
+Todos estos trackers ya están en la transferencia.	Tous ces trackers figurent déjà dans le transfert.
+Marcados {0} de {1}	{0} sur {1} cochés
+1 coincidencia	1 résultat
+{0} coincidencias	{0} résultats
+Buscar archivos {0}	Rechercher les fichiers correspondant à {0}
+Busca por nombre o carpeta. Para ver ambos formatos, usa *.mkv *.mp4. (Ctrl+F)	Recherchez par nom ou par dossier. Saisissez *.mkv *.mp4 pour afficher les deux formats. (Ctrl+F)
+Busca por nombre o carpeta. Para ver ambos formatos, usa *.mkv *.mp4.	Recherchez par nom ou par dossier. Saisissez *.mkv *.mp4 pour afficher les deux formats.
+Busca por nombre o carpeta. Para ver ambos formatos, usa *.srt *.vtt.	Recherchez par nom ou par dossier. Saisissez *.srt *.vtt pour afficher les deux formats.
+Limpiar	Effacer
+Borrar avisos anteriores	Effacer les anciennes notifications
+Marcar todo como leído	Tout marquer comme lu
+No hay incidencias pendientes.	Aucun problème en attente.
+Transferencia no disponible	Transfert indisponible
+Página anterior	Page précédente
+Página siguiente	Page suivante
+Página {0} de {1}	Page {0} sur {1}
+Ningún archivo coincide.	Aucun fichier correspondant.
+Ningún archivo seleccionado	Aucun fichier sélectionné
+1 archivo seleccionado	1 fichier sélectionné
+Seleccionar resultados de búsqueda	Sélectionner les résultats de la recherche
+Mostrar {0} en su carpeta	Afficher {0} dans son dossier
+Volver a los resultados	Revenir aux résultats
+Raíz del torrent	Racine du torrent
+Carpeta del resultado	Dossier du résultat
+Volver a los resultados (Alt+←)	Revenir aux résultats (Alt+←)
+Selección en esta vista ({0} de {1})	Sélection dans cette vue ({0} sur {1})
+Incluidos · {0}/{1}	Sélectionnés · {0}/{1}
+Seleccionar	Sélectionner
+Deshacer selección	Annuler la sélection
+Rehacer selección	Rétablir la sélection
+Deshacer cambio de trackers	Annuler la modification des trackers
+Rehacer cambio de trackers	Rétablir la modification des trackers
+Seleccionar resultados	Sélectionner les résultats
+Marcar todos	Tout cocher
+Desmarcar todos	Tout décocher
+Solo vídeos	Vidéos uniquement
+Vídeos y subtítulos	Vidéos et sous-titres
+Solo audio	Audio uniquement
+Restaurar selección inicial	Rétablir la sélection initiale
+Seleccionar todos los archivos	Sélectionner tous les fichiers
+Contraer	Replier
+Expandir	Déplier
+Tienes la versión más reciente.	Votre version est à jour.
+Versión {0} disponible	Version {0} disponible
+{0} transferencia	{0} transfert
+{0} transferencias	{0} transferts
+Subida  {0}/s	Envoi  {0}/s
+Bajada  {0}/s	Réception  {0}/s
+No se pudo guardar la vista. {0}	Impossible d’enregistrer l’affichage. {0}
+Ordenar por {0}	Trier par {0}
+Ordenar por	Trier par
+Orden ascendente	Ordre croissant
+Orden descendente	Ordre décroissant
+{0} · anterior	{0} · périmé
+Al reiniciar → {0}	Au redémarrage → {0}
+{0} de {1} incluidos	{0} sur {1} inclus
+{0} archivos	{0} fichiers
+{0} % descargado	{0} % téléchargé
+Reproducir {0}	Lire {0}
+{0} de {1} archivos incluidos	{0} fichiers inclus sur {1}
+{0} de {1} descargados	{0} sur {1} téléchargés
+{0} archivo en disco · {1}	{0} fichier sur le disque · {1}
+{0} archivos en disco · {1}	{0} fichiers sur le disque · {1}
+Instalar {0}	Installer {0}
+Descargar {0}	Télécharger {0}
+Cancelar descarga	Annuler le téléchargement
+Descartar paquete	Supprimer le paquet
+Actualización pendiente por falta de espacio	Mise à jour en attente par manque d’espace
+El paquete está verificado. Puedes reintentar la instalación sin descargarlo otra vez.	Le paquet a été vérifié. Vous pouvez relancer l’installation sans le télécharger à nouveau.
+Incluir 1 archivo · {0}	Inclure 1 fichier · {0}
+Omitir 1 archivo · {0}	Ignorer 1 fichier · {0}
+Incluir {0} archivos · {1}	Inclure {0} fichiers · {1}
+Omitir {0} archivos · {1}	Ignorer {0} fichiers · {1}
+{0} de {1} archivos seleccionados	Fichiers sélectionnés : {0} sur {1}
+{0} de {1} archivos seleccionados · {2} de {3}	Fichiers sélectionnés : {0} sur {1} · {2} sur {3}
+Seleccionar {0}	Sélectionner {0}
+Continuar viendo	Reprendre la lecture
+Guardar y continuar	Enregistrer et reprendre
+Posición guardada · {0}	Position enregistrée · {0}
+Posición eliminada	Position supprimée
+Puedes conservar estos cambios con «Guardar».	Choisissez « Enregistrer » pour conserver ces modifications.
+No se pudo leer el historial de reproducción.	Impossible de lire l’historique de lecture.
+Reproducir {0} desde {1}.	Lire {0} à partir de {1}.
+Marca {0} para continuar desde {1}.	Cochez {0} pour reprendre à {1}.
+La selección se ha guardado. No se pudo continuar la reproducción. {0}	La sélection a été enregistrée. Impossible de reprendre la lecture. {0}
+Olvidar la posición de {0}	Effacer la position enregistrée de {0}
+Continuar {0}, {1}, desde {2}	Reprendre {0}, {1}, à {2}
+Elegir archivos para {0} en {1}	Choisir les fichiers pour {0} dans {1}
+Escenas guardadas…	Scènes enregistrées…
+Buscar escena o archivo	Rechercher une scène ou un fichier
+Escena sin nombre	Scène sans nom
+Abrir {0} en {1}, {2}	Ouvrir {0} dans {1} à {2}
+Elegir archivos para {0} en {1}, {2}	Choisir les fichiers pour {0} dans {1} à {2}
+Aún no has guardado escenas en esta transferencia.	Vous n’avez encore enregistré aucune scène pour ce transfert.
+Ninguna escena coincide.	Aucune scène ne correspond à la recherche.
+Esta escena ha cambiado. Vuelve a seleccionarla.	Cette scène a changé. Sélectionnez-la à nouveau.
+No se pudo abrir la escena en el tiempo guardado.	Le lecteur n’a pas pu ouvrir la scène à la position enregistrée.
+Posición guardada en {0}. Incluye este archivo en la descarga para reproducirlo.	Position enregistrée à {0}. Incluez ce fichier dans le téléchargement pour le lire.
+Este archivo ya no tiene una posición guardada.	Ce fichier n’a plus de position enregistrée.
+
+Archivos seleccionados al añadir	Sélection de fichiers à l’ajout
+Otros incluidos	Autres fichiers inclus
+Revisar	Vérifier
+Incluidos fuera de la búsqueda	Inclus hors de la recherche
+Fuera de «{0}»	Hors de « {0} »
+No quedan otros archivos incluidos.	Aucun autre fichier inclus.
+Todos los archivos	Tous les fichiers
+Archivos incluidos	Fichiers inclus
+Archivos omitidos	Fichiers ignorés
+Todos	Tous
+Incluidos	Inclus
+Omitidos	Ignorés
+Ver todos los archivos	Afficher tous les fichiers
+Seleccionar archivos visibles	Sélectionner les fichiers visibles
+Prioridad de los archivos visibles	Priorité des fichiers visibles
+No hay archivos incluidos.	Aucun fichier inclus.
+No hay archivos omitidos.	Aucun fichier ignoré.
+Usar la última carpeta de destino	Utiliser le dernier dossier de destination
+Si ningún archivo coincide, se seleccionan todos.	En l’absence de correspondance, tous les fichiers sont sélectionnés.
+Incluye los subtítulos que coinciden con un solo vídeo. Si no hay vídeos, se seleccionan todos los archivos.	Inclut les sous-titres associés à une seule vidéo. Sans vidéo, tous les fichiers sont sélectionnés.
+
+Anuncio anterior	Annonce antérieure
+Anuncio recibido	Annonce reçue
+Sin anuncio recibido	Aucune annonce reçue
+Protocolo no compatible	Protocole non pris en charge
+Inactivo en torrent privado	Inactif pour ce torrent privé
+1 par conectado	1 pair connecté
+{0} pares conectados	{0} pairs connectés
+1 tracker	1 tracker
+{0} trackers	{0} trackers
+Buscar un par	Rechercher un pair
+Actividad del par	Activité des pairs
+Toda la actividad	Toute activité
+Envían datos	Vous envoient des données
+Reciben datos	Reçoivent vos données
+Sin tráfico	Aucun trafic
+Midiendo la actividad de los pares…	Mesure de l’activité des pairs…
+Ninguno de estos pares te está enviando datos.	Aucun de ces pairs ne vous envoie de données.
+Ninguno de estos pares está recibiendo datos de tu equipo.	Aucun de ces pairs ne reçoit de données de votre part.
+Todos los pares medidos están intercambiando datos.	Tous les pairs dont le débit a été mesuré échangent des données.
+Filtrar por los datos que intercambia cada par con tu equipo.	Filtrer selon les données que chaque pair échange avec vous.
+1 par	1 pair
+{0} pares	{0} pairs
+Ningún par coincide con los filtros.	Aucun pair ne correspond aux filtres.
+Quitar filtros	Effacer les filtres
+Pares conectados que han anunciado todas las piezas.	Pairs connectés qui ont annoncé toutes les pièces.
+Pares conectados que han anunciado una copia incompleta.	Pairs connectés qui ont annoncé une copie incomplète.
+Pares conectados que aún no han anunciado qué piezas tienen.	Pairs connectés qui n’ont pas encore indiqué quelles pièces ils possèdent.
+Buscar un tracker	Rechercher un tracker
+Actividad	Activité
+Disponibilidad	Disponibilité
+Piezas útiles	Pièces utiles
+La selección ya está completa.	Tous les fichiers sélectionnés sont complets.
+Los pares conectados aún no han anunciado ninguna de las piezas pendientes.	Les pairs connectés n’ont encore annoncé aucune des pièces manquantes.
+Con piezas útiles	Avec des pièces utiles
+Mostrar los pares que han anunciado piezas pendientes de los archivos seleccionados.	Afficher les pairs qui ont annoncé des pièces manquantes des fichiers sélectionnés.
+1 útil	1 utile
+{0} útiles	{0} utiles
+{0} de 1 pendiente	{0} sur 1 manquante
+{0} de {1} pendientes	{0} sur {1} manquantes
+Sin anunciar	Non annoncée
+Disponibilidad {0}	Disponibilité {0}
+{0} de {1} piezas	{0} pièces sur {1}
+Cobertura de los pares	Couverture des pairs
+{0} de {1} piezas pendientes anunciadas	Pièces manquantes annoncées par les pairs ({0} sur {1})
+{0} de {1} piezas pendientes anunciadas por los pares conectados.	Les pairs connectés ont annoncé {0} des {1} pièces manquantes.
+Ningún par ha anunciado la pieza pendiente.	Aucun pair n’a annoncé la pièce manquante.
+La pieza pendiente está anunciada.	Un pair a annoncé la pièce manquante.
+Cada pieza que falta en los archivos seleccionados se cuenta una vez, aunque la anuncien varios pares.	Chaque pièce manquante des fichiers sélectionnés est comptée une seule fois, même si plusieurs pairs l’ont annoncée.
+Tráfico	Trafic
+Protocolo	Protocole
+Último anuncio	Dernière annonce
+Seeders / Leechers	Sources / Téléchargeurs
+Ningún resultado para esta búsqueda.	Aucun résultat pour cette recherche.
+Copiar dirección	Copier l’adresse
+Seguir conexión	Suivre la connexion
+Volver a los pares	Revenir aux pairs
+Conexión finalizada	Connexion terminée
+Últimos datos observados antes de la desconexión.	Dernières mesures avant la déconnexion.
+Copiar servidor del tracker	Copier le serveur du tracker
+Detalles técnicos	Détails techniques
+Separar diálogo en una ventana	Détacher la boîte de dialogue
+Acoplar diálogo a la biblioteca	Rattacher la boîte de dialogue à la bibliothèque
+Cerrar diálogo	Fermer la boîte de dialogue
+Mostrar ventana	Afficher la fenêtre
+No queda espacio en el disco de descarga.	Le disque de téléchargement est plein.
+Se ha alcanzado la cuota de almacenamiento de la carpeta de descarga.	Le quota de stockage du dossier de téléchargement est atteint.
+Se ha alcanzado la cuota de almacenamiento de la biblioteca. Libera espacio o amplía la cuota para guardar el índice.	Le quota de stockage de la bibliothèque est atteint. Libérez de l’espace ou augmentez le quota pour enregistrer l’index.
+RustTorrent no tiene permiso para acceder a la carpeta de descarga.	RustTorrent n’a pas la permission d’accéder au dossier de téléchargement.
+La transferencia necesita atención.	Le transfert nécessite votre attention.
+Descarga completada	Téléchargement terminé
+{0} avisos de transferencias	{0} notifications de transfert
+Seguir descargando al cerrar la ventana	Poursuivre les téléchargements à la fermeture de la fenêtre
+Iniciar con Windows	Démarrer avec Windows
+Para salir de RustTorrent, usa el menú del icono junto al reloj.	Pour quitter RustTorrent, utilisez le menu de son icône près de l’horloge.
+Se abre en el área de notificación al iniciar sesión.	S’ouvre dans la zone de notification à l’ouverture de session.
+Configuración de Windows	Paramètres Windows
+Inicio de sesión	Ouverture de session
+Aplicaciones de inicio	Applications de démarrage
+Comprueba si Windows permite iniciar RustTorrent.	Vérifiez si RustTorrent peut démarrer avec Windows.
+Aplicaciones predeterminadas	Applications par défaut
+Mostrar avisos en Windows	Afficher les notifications Windows
+Activa los avisos para elegir si incluyen el nombre de la transferencia.	Activez les notifications pour choisir si elles incluent le nom du transfert.
+Incluir el nombre de la transferencia en los avisos	Inclure le nom du transfert dans les notifications
+Abre RustTorrent para ver la transferencia.	Ouvrez RustTorrent pour voir le transfert.
+Archivos .torrent y enlaces magnet	Fichiers .torrent et liens magnet
+Área de notificación	Zone de notification
+Windows no permite consultar el inicio de sesión.	Windows n’autorise pas l’accès au réglage de démarrage.
+Las descargas continúan. Puedes abrir RustTorrent desde su icono junto al reloj.	Les téléchargements continuent. Ouvrez RustTorrent depuis son icône près de l’horloge.
+Mostrar RustTorrent	Afficher RustTorrent
+Salir	Quitter
+Notificaciones	Notifications
+1 sin leer	1 non lue
+{0} sin leer	{0} non lues
+Siguiente sin leer	Notification non lue suivante
+Todo leído	Tout lu
+Cerrar notificaciones	Fermer les notifications
+Se han guardado los límites.	Les limites de débit ont été enregistrées.
+No hay avisos recientes.	Aucune notification récente.
+No se pudo completar la operación.	L’opération n’a pas pu aboutir.
+Diagnóstico local	Diagnostic local
+Diagnóstico	Diagnostic
+Sección de ajustes	Rubrique des réglages
+Privacidad e historial de fallos	Confidentialité et historique des erreurs
+Registro privado	Journal privé
+RustTorrent guarda en este equipo la hora UTC, la versión y un código por incidencia. El registro no se envía.	RustTorrent enregistre sur cet appareil l’heure UTC, la version et un code par incident. Le journal reste sur cet appareil.
+Los nombres de archivo, las carpetas, los enlaces y las direcciones IP quedan fuera del registro.	Les noms de fichiers, les dossiers, les liens et les adresses IP sont exclus du journal.
+Al llegar a 256 KiB, se conserva la copia anterior en debug.1.log.	À 256 Kio, la version précédente du journal est conservée dans debug.1.log.
+¿Borrar el historial de este equipo?	Effacer l’historique de cet appareil ?
+Se vaciará debug.log y se eliminará su copia anterior. Los fallos futuros seguirán registrándose.	Le fichier debug.log sera vidé et sa copie précédente supprimée. Les nouvelles erreurs seront toujours enregistrées.
+No se pudo abrir la carpeta. Comprueba los permisos del perfil y vuelve a intentarlo.	Impossible d’ouvrir le dossier. Vérifiez les autorisations du profil et réessayez.
+No se pudo borrar el historial completo. Cierra los archivos de registro abiertos y comprueba los permisos del perfil.	L’historique n’a pas pu être entièrement effacé. Fermez les journaux ouverts et vérifiez les autorisations du profil.
+Abrir carpeta de registros	Ouvrir le dossier des journaux
+El registro guarda el tipo de fallo y la hora en este equipo. Omite nombres, carpetas y direcciones de red.	Le journal conserve le type et l’heure de l’incident sur cet appareil. Il exclut les noms, dossiers et adresses réseau.
+La ruta es demasiado larga para el inicio con Windows.	Le chemin est trop long pour le démarrage avec Windows.
+La carpeta no admite permisos privados para esta cuenta.	Le dossier ne permet pas un accès privé pour ce compte.
+Verificando la copia	Vérification de la copie
+Trasladando descarga	Déplacement du téléchargement
+{0} · {1} reutilizados	{0} · {1} réutilisés
+Retirando la copia de origen	Suppression de la copie d’origine
+Cerrar y continuar después	Fermer et reprendre plus tard
+Abriendo la biblioteca…	Ouverture de la bibliothèque…
+Traslado interrumpido.	Déplacement interrompu.
+{0} de {1}	{0} sur {1}
+Volver a comprobar las piezas guardadas y continuar la descarga.	Revérifier les pièces enregistrées et reprendre le téléchargement.
+Volver a buscar la carpeta en su ubicación original.	Rechercher à nouveau le dossier à son emplacement d’origine.
+Comprobar las piezas guardadas en la carpeta original.	Vérifier les pièces enregistrées dans le dossier d’origine.
+Mover descarga…	Déplacer le téléchargement…
+Reiniciar y trasladar	Redémarrer et déplacer
+La transferencia seleccionada ha cambiado.	Le transfert sélectionné a changé.
+La transferencia ya no está en estado de error.	Le transfert n’est plus en erreur.
+Faltan {0} en la unidad de destino.	Il manque {0} sur le lecteur de destination.
+{0} libres. Para empezar ahora, elige menos archivos o cambia de carpeta.	{0} disponibles. Pour démarrer maintenant, sélectionnez moins de fichiers ou changez de dossier.
+La selección supera los {0} libres. Se comprobarán los archivos que ya hay en el destino.	La sélection dépasse les {0} disponibles. Les fichiers déjà présents à destination seront vérifiés.
+Comprobar y añadir	Vérifier et ajouter
+Comprueba los permisos de las carpetas de origen y destino.	Vérifiez les autorisations des dossiers source et de destination.
+El contenido cambió durante el traslado. Se conservó la copia de origen.	Le contenu a changé pendant le déplacement. La copie d’origine a été conservée.
+La carpeta provisional no pertenece a este traslado.	Le dossier temporaire ne correspond pas à ce déplacement.
+El archivo provisional tiene otro enlace.	Le fichier temporaire possède un autre lien sur le disque.
+El registro no corresponde a este traslado.	Les informations enregistrées ne correspondent pas à ce déplacement.
+Se conservó la copia en {0}. Mueve esa carpeta a un lugar seguro antes de reintentar el traslado.	La copie a été conservée dans {0}. Déplacez ce dossier en lieu sûr avant de réessayer.
+La carpeta de recuperación ha cambiado.	Le dossier de récupération a changé.
+Ruta de recuperación no válida.	Le chemin de récupération est incorrect.
+La carpeta de recuperación ya no está disponible.	Le dossier de récupération n’est plus disponible.
+Faltaba un archivo en el origen. Mueve la carpeta de recuperación a un lugar seguro antes de reintentar el traslado.	Un fichier manquait dans le dossier d’origine. Déplacez le dossier de récupération en lieu sûr avant de réessayer.
+Ya existe una carpeta con esta descarga en el origen.	Un dossier pour ce téléchargement existe déjà à l’emplacement d’origine.
+No se pudo retirar la copia provisional.	Impossible de supprimer la copie temporaire.
+La carpeta de origen no está disponible.	Le dossier source est indisponible.
+Hay un traslado por recuperar. Reinicia RustTorrent con ambas unidades conectadas.	Un déplacement doit être récupéré. Redémarrez RustTorrent avec les deux lecteurs connectés.
+Registro de traslado no válido.	Enregistrement de déplacement non valide.
+El archivo ha cambiado.	Le fichier a changé.
+Ruta no válida.	Chemin non valide.
+Comprueba la copia de origen en {0}.	Vérifiez la copie d’origine dans {0}.
+Conecta la unidad de destino para abrir esta descarga.	Connectez le lecteur de destination pour ouvrir ce téléchargement.
+El registro local no está disponible.	Le journal local est indisponible.
+Se borrará el historial de fallos de este equipo.	L’historique des incidents sur cet appareil sera effacé.
+Conservar registros	Conserver les journaux
+Borrar registros	Effacer les journaux
+Borrar registros…	Effacer les journaux…
+Historial borrado.	Historique effacé.
+Piezas	Pièces
+Ver piezas del archivo	Afficher les pièces du fichier
+Pieza {0}	Pièce {0}
+Piezas {0}–{1}	Pièces {0} à {1}
+Verificada	Vérifiée
+Pendiente	En attente
+{0} de {1} verificadas	{0} sur {1} vérifiées
+Este archivo está vacío.	Ce fichier est vide.
+Mapa de piezas	Carte des pièces
+Tramo anterior	Groupe précédent
+Tramo siguiente	Groupe suivant
+Elegir archivo	Choisir un fichier
+Torrent completo	Torrent entier
+Sin coincidencias.	Aucun résultat.
+El mapa estará disponible cuando se comprueben los archivos.	La carte sera disponible après la vérification des fichiers.
+{0} de {1} piezas verificadas	{0} pièces sur {1} vérifiées
+Se pueden leer {0} desde el inicio del archivo.	{0} peuvent être lus depuis le début du fichier.
+Verificadas	Vérifiées
+Pendientes	En attente
+No se pudo abrir el registro privado. Comprueba los permisos y el espacio disponible del perfil y vuelve a abrir RustTorrent.	Impossible d’ouvrir le journal privé. Vérifiez les autorisations et l’espace disponible du profil, puis relancez RustTorrent.
+Descargas simultáneas	Téléchargements simultanés
+Cola de descargas	File de téléchargement
+Sin límite	Sans limite
+Las demás esperan en la cola. Usa 0 para descargar sin límite.	Les autres téléchargements restent en attente. Saisissez 0 pour les autoriser tous.
+Descargar ahora	Télécharger maintenant
+No se pudo leer la cola de descargas.	Impossible de lire la file de téléchargement.
+El orden guardado de las descargas no es válido.	L’ordre des téléchargements enregistré est invalide.
+No se pudo guardar la cola de descargas.	Impossible d’enregistrer la file de téléchargement.
+Esta descarga ya no está en la cola.	Ce téléchargement ne figure plus dans la file.
+La cola de descargas está desactivada.	La file de téléchargement est désactivée.
+No se pudo avanzar la cola	Impossible de faire avancer la file
+RustTorrent volverá a intentarlo. Comprueba el espacio y los permisos de las carpetas de descarga y del perfil.	RustTorrent réessaiera. Vérifiez l’espace disponible et les autorisations des dossiers de téléchargement et du profil.
+La cola se ha recuperado	La file fonctionne à nouveau
+Otro proceso está usando un archivo de la descarga.	Un autre processus utilise un fichier de ce téléchargement.
+La carpeta de descarga está disponible.	Le dossier de téléchargement est disponible.
+Pulsa Reintentar para comprobar las piezas guardadas.	Choisissez Réessayer pour vérifier les pièces sur le disque.
+Comprueba que la unidad esté conectada y que la carpeta siga en la ruta indicada.	Vérifiez que le lecteur est connecté et que le dossier se trouve au chemin indiqué.
+La carpeta guardada de esta transferencia no está disponible.	Le dossier enregistré pour ce transfert est indisponible.
+Con errores	En erreur
+Mostrar los trackers cuyo último anuncio falló.	Afficher les trackers dont la dernière annonce a échoué.
+Ningún tracker tiene un error en su último anuncio.	Aucun tracker n’a signalé d’erreur lors de sa dernière annonce.
+Ver todos los trackers	Afficher tous les trackers
+Sin reintento programado	Aucune nouvelle tentative prévue
+Filtros	Filtres
+Espacio en disco	Espace disque
+No quedan transferencias pendientes por espacio.	Aucun transfert en attente d’espace disque.
+Ver todas las transferencias	Voir tous les transferts
+Resuelto	Résolu
+Quitando transferencias…	Retrait en cours…
+RustTorrent ha aplicado el orden de descarga pendiente.	RustTorrent a appliqué l’ordre des téléchargements en attente.
+{0} por descargar	{0} à télécharger
+Selección de {0}	{0} sélectionnés
+Ventanas	Fenêtres
+Consultando versiones…	Recherche des mises à jour…
+Descargando y verificando la actualización…	Téléchargement et vérification de la mise à jour…
+La actualización está lista para instalar.	La mise à jour est prête à être installée.
+Paquete verificado. Vuelve a consultar el canal para confirmar la versión.	Paquet vérifié. Consultez à nouveau le canal de mise à jour pour confirmer la version.
+Paquete verificado. La instalación automática espera a que cierres el reproductor.	Paquet vérifié. L’installation automatique attend la fermeture du lecteur.
+Paquete verificado. La instalación automática espera a que las transferencias estén en pausa.	Paquet vérifié. L’installation automatique attend que tous les transferts soient en pause.
+Paquete verificado. Cierra los diálogos para que se instale cuando la biblioteca esté inactiva.	Paquet vérifié. Fermez les boîtes de dialogue pour permettre l’installation lorsque la bibliothèque est inactive.
+No hay un canal de actualización configurado.	Aucun canal de mise à jour n’est configuré.
+Tu instalación es posterior a la versión publicada.	Votre version est plus récente que la version publiée.
+En pruebas	En test
+Estable	Stable
+Notas de la versión {0} · {1}	Notes de la version {0} · {1}
+Ver versión en GitHub	Voir la version sur GitHub
+No quedan índices pendientes.	Aucun index de fichiers en attente.
+Quitar de la biblioteca…	Retirer de la bibliothèque…
+Quitar de la biblioteca	Retirer de la bibliothèque
+Los archivos descargados se conservarán.	Les fichiers téléchargés seront conservés.
+Ver transferencias afectadas	Afficher les transferts concernés
+Abre RustTorrent para ver las novedades.	Ouvrez RustTorrent pour découvrir les nouveautés.
+Hay notificaciones sin leer.	Vous avez des notifications non lues.
+Necesitas una cuenta con acceso al repositorio privado.	Un compte ayant accès au dépôt privé est nécessaire.
+No se pudo conectar con rusttorrent.com. Comprueba tu conexión y vuelve a intentarlo.	Connexion à rusttorrent.com impossible. Vérifiez votre connexion et réessayez.
+El índice de versiones no está disponible. Inténtalo más tarde.	Le catalogue des versions est indisponible. Réessayez plus tard.
+El servidor devolvió datos de versión no válidos.	Le serveur a fourni des informations de version non valides.
+Paquete firmado disponible para la versión {0}.	Un paquet signé est disponible pour la version {0}.
+No se pudo consultar el canal de instalación firmada.	Impossible de consulter le canal des mises à jour signées.
+No se pudo abrir la página de versiones en el navegador.	Impossible d’ouvrir la page des versions dans votre navigateur.
+Falta un tracker para encontrar pares	Un tracker est nécessaire pour trouver des pairs
+Coloca el tracker del distribuidor en el primer puesto de la lista.	Placez le tracker fourni par l’éditeur en tête de liste.
+La DHT está desactivada. Un tracker del distribuidor permite buscar pares.	La DHT est désactivée. Un tracker fourni par l’éditeur permet de rechercher des pairs.
+Añadir tracker…	Ajouter un tracker…
+Ver trackers	Voir les trackers
+Sin pares conectados	Aucun pair connecté
+La descarga lleva {0} esperando una conexión.	Le transfert attend une connexion depuis {0}.
+Pares conectados, sin recibir datos	Pairs connectés, aucune donnée reçue
+La descarga lleva {0} sin recibir datos nuevos.	Le transfert n’a reçu aucune nouvelle donnée depuis {0}.
+Ver actividad de pares	Voir l’activité des pairs
+Reintento pendiente	Nouvelle tentative en attente
+Reintento en {0} s	Nouvel essai dans {0} s
+Acceso denegado (HTTP {0})	Accès refusé (HTTP {0})
+Error HTTP {0}	Erreur HTTP {0}
+Falló la conexión	Échec de la connexion
+Tiempo de espera agotado	Délai de réponse dépassé
+No se pudo resolver el nombre	Nom d’hôte introuvable
+El tracker rechazó el anuncio	Annonce refusée par le tracker
+Respuesta no válida	Réponse invalide
+Editar fuentes…	Modifier les sources…
+Ningún par ha enviado la lista de archivos.	Aucun pair n’a envoyé la liste des fichiers.
+Se agotó el tiempo de espera de la lista de archivos.	Le délai d’attente de la liste des fichiers est écoulé.
+Trackers del magnet	Trackers du lien magnet
+Otros trackers	Autres trackers
+{0} intentos	{0} tentatives
+Compartir estadísticas de uso	Partager les statistiques d’utilisation
+Cuenta las aperturas y la actividad de este perfil por día y por intervalo de 15 minutos UTC, incluso en la bandeja del sistema.	Compte les démarrages et indique si ce profil était actif chaque jour et à chaque intervalle de 15 minutes UTC, y compris dans la zone de notification.
+El servidor {0} recibe el tipo de evento y ve la IP de conexión. Las solicitudes no incluyen identificadores, torrents ni rutas de archivos.	Le serveur {0} reçoit le type d’événement et voit l’adresse IP de connexion. Les requêtes ne contiennent aucun identifiant, torrent ou chemin de fichier.
+Esta compilación no tiene un servidor de estadísticas configurado.	Aucun serveur de statistiques n’est configuré pour cette version.
+Verificar datos locales	Vérifier les données locales
+Verificando datos locales…	Vérification des données locales…
+Verificando datos locales: {0}	Vérification des données locales : {0}
+Verificación completada	Vérification terminée
+Archivos con cambios ({0})	Fichiers modifiés ({0})
+Buscar en los cambios	Rechercher dans les fichiers modifiés
+Ya no verificados	Données invalidées
+Recuperados	Données récupérées
+Recuperación	Récupération
+No se pudo volver a abrir el destino de la descarga.	Impossible de rouvrir le dossier de destination.
+Windows (2) · No se encuentra el archivo especificado.	Windows (2) · Le système ne trouve pas le fichier indiqué.
+Windows (3) · No se encuentra la ruta especificada.	Windows (3) · Le système ne trouve pas le chemin indiqué.
+Ver piezas de {0}	Voir les pièces de {0}
+{0} bytes sin verificar · {1} bytes recuperados	{0} octets invalidés · {1} octets récupérés
+Los cambios corresponden a piezas verificadas. Una pieza puede abarcar varios archivos.	Les changements sont mesurés par pièce vérifiée. Une pièce peut couvrir plusieurs fichiers.
+Total verificado en el torrent: {0}	Total vérifié dans le torrent : {0}
+Datos que han dejado de ser válidos: {0}	Données auparavant vérifiées, désormais manquantes ou invalides : {0}
+Datos recuperados: {0}	Données récupérées : {0}
+Sin cambios en los datos verificados.	Les données vérifiées sont inchangées.
+Ocultar resultado de la verificación	Masquer le résultat de la vérification
+Espera a que termine la verificación de los archivos y vuelve a intentarlo.	Attendez la fin de la vérification des fichiers, puis réessayez.
+Esta transferencia no admite una nueva verificación en su estado actual.	Cette opération est indisponible dans l’état actuel du transfert.
+No se pudieron verificar los datos locales.	Impossible de vérifier les données locales.
+La carpeta de descarga ya no está disponible.	Le dossier de téléchargement n’est plus disponible.
+El archivo tiene enlaces adicionales.	Le fichier possède plusieurs liens physiques.
+El archivo del disco ha cambiado.	Le fichier sur le disque a changé.
+El archivo ya no está disponible	Le fichier n’est plus disponible
+El torrent contiene enlaces simbólicos	Le torrent contient des liens symboliques
+La ruta de descarga contiene un enlace.	Le chemin de téléchargement contient un lien.
+Ruta incompleta	Chemin incomplet
+Comprueba todos los archivos del torrent, incluidos los omitidos.	Vérifie tous les fichiers du torrent, y compris les fichiers ignorés.
+Recuperar desde otra carpeta…	Récupérer depuis un autre dossier…
+Recuperar desde un archivo…	Récupérer depuis un fichier…
+Elegir la copia de {0}	Choisir une copie de {0}
+Elige una copia de {0}. Puede tener otro nombre.	Choisissez une copie de {0}. Elle peut porter un autre nom.
+Recuperando piezas desde el archivo…	Récupération des pièces depuis le fichier…
+Recuperando piezas desde el archivo: {0}	Récupération des pièces depuis le fichier : {0}
+Copiado desde el archivo: {0}	Données copiées depuis le fichier : {0}
+El archivo no aportó piezas nuevas.	Aucune nouvelle pièce trouvée dans ce fichier.
+Elige una copia del mismo archivo. Puede tener otro nombre.	Choisissez une copie du même fichier. Elle peut porter un autre nom.
+No se pudo abrir el archivo de origen.	Impossible d’ouvrir le fichier source.
+Elige una copia distinta del archivo de destino.	Choisissez une copie distincte du fichier de destination.
+El archivo de origen ha cambiado.	Le fichier source a changé.
+No se pudo recuperar desde el archivo de origen.	Impossible de récupérer des données depuis le fichier source.
+Incluye este archivo en la descarga para recuperarlo.	Incluez ce fichier dans le téléchargement pour le récupérer.
+Elige la carpeta que contiene los archivos del torrent. Se copiarán las piezas válidas que falten en la descarga.	Choisissez le dossier contenant les fichiers du torrent. Les pièces valides qui manquent au téléchargement seront copiées.
+Elegir la carpeta con la copia	Choisir le dossier contenant la copie
+Recuperando piezas desde la carpeta…	Récupération des pièces depuis le dossier…
+Recuperación completada	Récupération terminée
+No se pudo completar la recuperación.	La récupération des fichiers n’a pas pu se terminer.
+Copiado desde la carpeta: {0}	Données copiées depuis le dossier : {0}
+La carpeta no aportó piezas nuevas.	Aucune nouvelle pièce trouvée dans ce dossier.
+Ocultar resultado de la recuperación	Masquer le résultat de la récupération
+No se pudo abrir la carpeta de origen.	Impossible d’ouvrir le dossier source.
+Elige una carpeta de origen separada de la carpeta de esta transferencia.	Choisissez un dossier source distinct du dossier de ce transfert.
+No se pudo recuperar desde la carpeta de origen.	Impossible de récupérer les données depuis le dossier source.
+Recuperando piezas desde la carpeta: {0}	Récupération des pièces depuis le dossier : {0}
+Comprueba que los nombres y las subcarpetas coinciden con los de la pestaña Archivos.	Vérifiez que les noms de fichiers et les sous-dossiers correspondent à ceux de l’onglet Fichiers.
+No se pudo comprobar la ubicación del archivo.	Impossible de vérifier l’emplacement du fichier.
+Pausar verificación	Suspendre la vérification
+Continuar verificación	Continuer la vérification
+Pausar recuperación	Suspendre la récupération
+Continuar recuperación	Continuer la récupération
+Verificación en pausa	Vérification en pause
+Recuperación en pausa	Récupération en pause
+Pausando la verificación…	Suspension de la vérification…
+Pausando la recuperación…	Suspension de la récupération…
+La comprobación de disco está en pausa.	La vérification du disque est en pause.
+Continuar comprobación	Continuer la vérification du disque
+No se puede usar esta carpeta. Comprueba la unidad o elige otro destino.	Ce dossier est indisponible. Vérifiez le lecteur ou choisissez une autre destination.
+Editar categoría	Modifier la catégorie
+Editar categoría…	Modifier la catégorie…
+Carpeta para nuevas descargas	Dossier des nouveaux téléchargements
+Elegir carpeta…	Choisir un dossier…
+Según los ajustes de importación	Selon les réglages d’importation
+Quitar carpeta de la categoría	Effacer le dossier associé à la catégorie
+Categoría de la descarga	Catégorie du téléchargement
+Usar carpeta de la categoría	Utiliser le dossier de la catégorie
+Usar carpeta sugerida	Utiliser le dossier proposé
+La categoría cambió. Elige otra para continuar.	Cette catégorie a changé. Choisissez-en une autre pour continuer.
+La descarga se añadió, pero no se pudo guardar su categoría.	Le téléchargement a été ajouté. Sa catégorie n’a pas pu être enregistrée.
+{0}/s · aprox. {1} para esta fase	{0}/s · encore environ {1} pour cette étape
+Trasladar descarga	Déplacer le téléchargement
+Carpeta actual	Dossier actuel
+Destino del traslado	Destination du déplacement
+Cambiar destino…	Changer de destination…
+Programar traslado	Planifier le déplacement
+Volver al resumen	Revenir au récapitulatif
+Volver a los archivos	Revenir aux fichiers
+Mostrar en su carpeta · {0}	Afficher dans son dossier · {0}
+Buscar pistas	Rechercher des pistes
+Ninguna pista coincide.	Aucune piste correspondante.
+Busca por nombre, carpeta o extensión. Pulsa ↓ para recorrer los resultados.	Recherchez par nom, dossier ou extension. Appuyez sur ↓ pour parcourir les résultats.
+Ordenar archivos	Trier les fichiers
+Por ruta	Par chemin
+Mayor tamaño primero	Taille décroissante
+Menor tamaño primero	Taille croissante
+{0} de {1} archivos · {2}	{0} fichiers sur {1} · {2}
+{0} de {1} archivo · {2}	{0} fichier sur {1} · {2}
+Abrir carpeta de recuperación	Ouvrir le dossier de récupération
+{0} de {1} archivos	{0} fichiers sur {1}
+Mover en la misma unidad	Déplacement sur le même lecteur
+Copiar y verificar en otra unidad	Copie et vérification sur un autre lecteur
+Volver a comprobar	Vérifier à nouveau
+Se trasladará al reiniciar RustTorrent.	Le téléchargement sera déplacé au redémarrage de RustTorrent.
+{0} libres en el destino	{0} disponibles à destination
+Comprobando el traslado…	Vérification du déplacement…
+Si se copian todos los bytes, faltarán {0}. Los archivos dispersos pueden ocupar menos.	Il manquerait {0} pour copier tous les octets. Les fichiers épars peuvent occuper moins de place.
+Programar con el espacio disponible	Planifier avec l’espace disponible
+El contenido de la descarga cambió. Vuelve a revisar el traslado.	Le contenu du téléchargement a changé. Vérifiez à nouveau le déplacement.
+Ya hay un traslado pendiente para esta descarga.	Un déplacement est déjà prévu pour ce téléchargement.
+El espacio disponible ha cambiado. Vuelve a revisar el traslado.	L’espace disponible a changé. Vérifiez à nouveau le déplacement.
+Elige un archivo con extensión .torrent.	Choisissez un fichier portant l’extension .torrent.
+Elige una carpeta fuera de los datos de la biblioteca.	Choisissez un dossier en dehors des données gérées par la bibliothèque.
+No se puede guardar el .torrent en esa ubicación.	Impossible d’enregistrer le fichier .torrent à cet emplacement.
+El destino cambió mientras se guardaba el archivo. Vuelve a elegirlo.	La destination a changé pendant l’enregistrement. Choisissez à nouveau le fichier.
+No se pudieron preparar los metadatos para compartir.	Impossible de préparer les métadonnées du torrent pour le partage.
+Para compartir un torrent privado, incluye su tracker.	Pour partager un torrent privé, incluez son tracker.
+El enlace es demasiado largo. Guarda el archivo .torrent.	Le lien est trop long. Enregistrez le fichier .torrent.
+Compartir transferencia…	Partager le transfert…
+Compartir transferencia	Partager le transfert
+Info hash	Empreinte du torrent
+Incluir direcciones de trackers	Inclure les adresses des trackers
+Este torrent privado necesita sus trackers. Las direcciones pueden contener una clave de acceso personal.	Ce torrent privé nécessite ses trackers. Leurs adresses peuvent contenir une clé d’accès personnelle.
+Las direcciones completas de los trackers pueden contener una clave de acceso personal.	Les adresses complètes des trackers peuvent contenir une clé d’accès personnelle.
+Añade un tracker para compartir este torrent privado.	Ajoutez un tracker pour partager ce torrent privé.
+Los trackers han cambiado. Revisa si quieres incluirlos.	Les trackers ont changé. Choisissez si vous souhaitez inclure leurs nouvelles adresses.
+Copiar enlace magnet	Copier le lien magnet
+Guardar .torrent…	Enregistrer le .torrent…
+Guardar archivo .torrent	Enregistrer le fichier .torrent
+Archivo .torrent	Fichier .torrent
+Enlace magnet copiado	Lien magnet copié
+Archivo .torrent guardado	Fichier .torrent enregistré
+No se pudo guardar el archivo .torrent.	Impossible d’enregistrer le fichier .torrent.
+Faltan datos de verificación del torrent híbrido o están dañados. Comparte el enlace magnet.	Les données de vérification du torrent hybride sont absentes ou endommagées. Partagez le lien magnet.
+Reintentar al liberar espacio	Réessayer dès qu’il y a assez d’espace
+Reintentar anuncio	Réessayer l’annonce
+Reintentando anuncio…	Nouvel essai en cours…
+Esperando espacio	En attente d’espace disque
+Reintento automático al alcanzar {0} libres.	Nouvelle tentative dès que {0} seront disponibles.
+Faltan {0} para reintentar con {1} libres.	Libérez encore {0} pour atteindre les {1} nécessaires à une nouvelle tentative.
+Hay al menos {0} libres. Reintento pendiente.	Au moins {0} sont disponibles. Nouvelle tentative en attente.
+RustTorrent reintentará una sola vez mientras siga en ejecución.	RustTorrent fera une seule tentative tant qu’il est en cours d’exécution.
+La transferencia ya no está esperando espacio en disco.	Le transfert n’est plus en attente d’espace disque.
+No se pudo comprobar la carpeta de descarga. Comprueba que la unidad esté conectada.	Impossible de vérifier le dossier de téléchargement. Vérifiez que le disque est connecté.
+La transferencia ya está en la biblioteca	Ce transfert figure déjà dans la bibliothèque
+Ubicación actual	Emplacement actuel
+{0} de {1} verificados	{0} sur {1} vérifiés
+Destino pendiente de revisión	Destination à vérifier
+Usar al reiniciar	Utiliser au redémarrage
+Restaurar al reiniciar	Rétablir au redémarrage
+Trasladar al reiniciar	Déplacer au redémarrage
+Ver transferencia	Afficher le transfert
+1 tracker nuevo	1 nouveau tracker
+{0} trackers nuevos	{0} nouveaux trackers
+Los trackers de este torrent solo se pueden cambiar desde su editor.	Pour modifier les trackers de ce torrent, ouvrez son éditeur de trackers.
+Añadirás {0} de {1}	Vous en ajouterez {0} sur {1}
+Esta transferencia ya tiene 256 trackers.	Ce transfert compte déjà 256 trackers.
+Hasta {0} más antes del límite de 256.	Il reste {0} places avant la limite de 256.
+Se muestran las primeras 256 direcciones nuevas.	Seules les 256 premières nouvelles adresses sont affichées.
+Torrent privado. Puedes editar sus trackers desde la transferencia.	Torrent privé. Vous pouvez modifier ses trackers depuis le transfert.
+Se podrán revisar los trackers cuando lleguen los metadatos.	Vous pourrez vérifier les trackers après réception des métadonnées.
+Límites de velocidad…	Limites de débit…
+Sin cambios	Inchangé
+Según perfil	Selon le profil
+Límite actual	Limite actuelle
+Los cambios siguen aquí. Pulsa Guardar para volver a intentarlo.	Vos modifications sont conservées. Cliquez sur Enregistrer pour réessayer.
+Deja en blanco para conservar cada límite. Usa 0 para seguir el perfil.	Laissez vide pour garder chaque limite. Saisissez 0 pour suivre le profil.
+La selección ha cambiado. Vuelve a elegir las transferencias.	La sélection a changé. Sélectionnez à nouveau les transferts.
+Límites de esta transferencia	Limites de débit de ce transfert
+Esta transferencia	Ce transfert
+Quitar límites	Effacer les limites
+Introduce un entero entre 0 y 976562 KiB/s.	Saisissez un entier entre 0 et 976562 Kio/s.
+0 usa el perfil global. Se aplica el menor de los dos límites.	0 utilise le profil global. La limite la plus basse s’applique.
+Hay otra instalación en curso	Une autre installation est en cours
+Actualización instalada	Mise à jour installée
+Cuando termine, vuelve a intentarlo desde Ajustes → Actualizaciones.	Une fois l’installation terminée, réessayez dans Réglages → Mises à jour.
+Windows no pudo instalar la actualización	Windows n’a pas pu installer la mise à jour
+Puedes volver a intentarlo desde Ajustes → Actualizaciones.	Vous pouvez réessayer dans Réglages → Mises à jour.
+La actualización requiere reiniciar Windows	Redémarrez Windows pour terminer la mise à jour
+Guarda tu trabajo y reinicia el equipo cuando te venga bien.	Enregistrez votre travail et redémarrez l’ordinateur quand vous le souhaitez.
+No se pudo validar la carpeta de actualización.	Le dossier de mise à jour n’a pas pu être vérifié.
+No se pudo comprobar el estado de actualización de este perfil.	Impossible de vérifier l’état de la mise à jour pour ce profil.
+El asistente de actualización no pudo preparar el instalador.	L’assistant de mise à jour n’a pas pu préparer le programme d’installation.
+Se esperaba un archivo de actualización normal.	Le fichier de mise à jour doit être un fichier ordinaire.
+El archivo de actualización ha cambiado.	Le fichier de mise à jour a changé.
+Esta actualización no es posterior a la versión instalada.	Cette mise à jour n’est pas plus récente que la version installée.
+Tamaño de instalador no válido.	La taille du programme d’installation est invalide.
+La firma supera el tamaño permitido.	La signature dépasse la taille autorisée.
+El tamaño del instalador ha cambiado.	La taille du programme d’installation a changé.
+El instalador está incompleto.	Le programme d’installation est incomplet.
+Falta el instalador.	Le programme d’installation est introuvable.
+Abrir ajustes de actualización	Ouvrir les réglages de mise à jour
+Falta la carpeta temporal.	Le dossier temporaire est indisponible.
+Faltan al menos {0} en la unidad de destino.	Il manque au moins {0} sur le disque de destination.
+Otras descargas necesitan {0}. Faltan {1} para completar todas.	Les autres téléchargements nécessitent {0}. Il manque {1} pour tout terminer.
+Otras descargas necesitan {0}. Faltan al menos {1} para completar todas.	Les autres téléchargements nécessitent {0}. Il manque au moins {1} pour tout terminer.
+{0} libres en el destino · {1} pendientes en otras descargas	{0} disponibles à destination · {1} restants pour les autres téléchargements
+{0} libres. Elige menos archivos o cambia de unidad.	{0} disponibles. Sélectionnez moins de fichiers ou changez de disque.
+Se comprobarán los archivos que ya hay en el destino.	Les fichiers déjà présents à destination seront vérifiés.
+Calculando el espacio que necesitan las otras descargas…	Calcul de l’espace nécessaire aux autres téléchargements…
+Libera espacio, elige menos archivos o cambia de unidad.	Libérez de l’espace, sélectionnez moins de fichiers ou changez de disque.
+La descarga seguirá en cola hasta que haya espacio.	Le téléchargement restera en file d’attente jusqu’à ce qu’il y ait assez d’espace.
+Hay espacio para esta selección y las descargas activas.	Il y a assez de place pour cette sélection et les téléchargements en cours.
+{0} adicionales en piezas compartidas con archivos desmarcados.	Les pièces partagées contiennent {0} de fichiers non sélectionnés.
+Esta unidad necesita {0} adicionales para ampliar los archivos que comparten piezas.	Ce disque a besoin de {0} supplémentaires pour agrandir les fichiers qui partagent des pièces.
+En pausa por espacio	En pause faute d’espace
+Reanudar cuando haya espacio	Reprendre dès que l’espace suffit
+Reanudar ahora	Reprendre maintenant
+Puedes reanudar ahora para aprovechar los archivos existentes o esperar a que haya espacio suficiente.	Vous pouvez reprendre maintenant avec les fichiers existants ou attendre que l’espace libre soit suffisant.
+La descarga se reanudará cuando quepan los archivos seleccionados.	Le téléchargement reprendra dès qu’il y aura assez de place pour les fichiers sélectionnés.
+La selección cabe en el destino. Reanudación pendiente.	Les fichiers sélectionnés tiennent sur ce disque. Reprise en attente.
+RustTorrent comprobará el espacio mientras esté abierto y respetará el orden de la cola.	RustTorrent vérifiera l’espace disponible tant qu’il sera ouvert et respectera l’ordre de la file d’attente.
+Volver a comprobar el espacio	Vérifier à nouveau l’espace disponible
+Comprobando el espacio en el destino…	Vérification de l’espace sur le disque de destination…
+Elige al menos un archivo.	Sélectionnez au moins un fichier.
+No se pudo comprobar el espacio en la carpeta de descarga.	Impossible de mesurer l’espace libre dans le dossier de téléchargement.
+La selección cabe en el destino.	Les fichiers sélectionnés tiennent sur ce disque.
+La selección puede caber si se verifican los archivos existentes.	Les fichiers sélectionnés pourraient tenir sur ce disque après vérification des données existantes.
+Espacio estimado para completar los archivos seleccionados.	Espace estimé pour terminer le téléchargement des fichiers sélectionnés.
+La selección cabe en el destino. Puedes reanudar la descarga.	Les fichiers sélectionnés tiennent sur ce disque. Vous pouvez reprendre le téléchargement.
+El espacio necesario depende de los archivos que ya hay en el destino.	L’espace nécessaire dépend des fichiers déjà présents dans le dossier de destination.
+Se necesita el .torrent original	Fichier .torrent d’origine requis
+Localizar .torrent…	Localiser le .torrent…
+Localizar el archivo .torrent original	Localiser le fichier .torrent d’origine
+Transferencia {0}	Transfert {0}
+Este archivo .torrent pertenece a otra transferencia.	Ce fichier .torrent appartient à un autre transfert.
+Abre el archivo .torrent original para recuperar esta transferencia.	Ouvrez le fichier .torrent d’origine pour récupérer ce transfert.
+No se pudo recuperar el índice de la transferencia.	Impossible de restaurer l’index des fichiers du transfert.
+Otro programa tiene abierto un archivo de la biblioteca. Ciérralo y vuelve a intentarlo.	Un autre programme utilise un fichier de la bibliothèque. Fermez-le et réessayez.
+No queda espacio para guardar el índice. Libera espacio en el disco de la biblioteca y vuelve a intentarlo.	Espace insuffisant pour enregistrer l’index. Libérez de l’espace sur le disque de la bibliothèque, puis réessayez.
+No se pudo guardar la transferencia en la biblioteca. Comprueba el espacio y los permisos y vuelve a intentarlo.	Impossible d’enregistrer le transfert dans la bibliothèque. Vérifiez l’espace disque et les droits d’écriture, puis réessayez.
+Usa Mayús+clic o Mayús+Espacio para marcar o desmarcar un intervalo.	Faites Maj+clic ou appuyez sur Maj+Espace pour cocher ou décocher une série de lignes.
+Conecta la unidad. Si la carpeta ha cambiado de ubicación, puedes localizarla aquí.	Reconnectez le lecteur. Si le dossier a changé d’emplacement, vous pouvez le retrouver ici.
+Localizar carpeta…	Localiser le dossier…
+Localizar la carpeta de descarga	Localiser le dossier de téléchargement
+Elige la carpeta de esta transferencia o la carpeta que la contiene.	Choisissez le dossier de ce transfert ou son dossier parent.
+Carpeta elegida para el próximo inicio	Dossier choisi pour le prochain démarrage
+Comprobando carpeta…	Vérification du dossier…
+Cancelar comprobación	Annuler la vérification
+Se recuperará la ubicación original al reiniciar.	L’emplacement d’origine sera rétabli au redémarrage.
+Reiniciar y usar carpeta	Redémarrer et utiliser ce dossier
+Cancelar cambio de carpeta	Annuler le changement de dossier
+Este cambio de carpeta ya no está pendiente.	Ce changement de dossier n’est plus en attente.
+La carpeta elegida ha cambiado. Vuelve a seleccionarla.	Le dossier choisi a changé. Sélectionnez-le à nouveau.
+No se ha encontrado ninguna pieza completa que coincida con este torrent.	Ce dossier ne contient aucune pièce complète correspondant à ce torrent.
+Reinicia RustTorrent o cancela el cambio de carpeta antes de reintentar.	Redémarrez RustTorrent ou annulez le changement de dossier avant de réessayer.
+Un archivo de la carpeta supera el tamaño indicado en el torrent.	Un fichier de ce dossier dépasse la taille indiquée dans le torrent.
+El índice usa una misma ruta como archivo y carpeta.	Le torrent utilise le même chemin pour un fichier et un dossier.
+Esta transferencia ya no está esperando su carpeta.	Ce transfert n’est plus en attente de son dossier de téléchargement.
+La carpeta original vuelve a estar disponible. Reintenta la transferencia.	Le dossier d’origine est de nouveau accessible. Relancez le transfert.
+La ruta original pertenece ahora a otra carpeta. Localiza la carpeta de la transferencia.	Un autre dossier se trouve à l’emplacement d’origine. Localisez le dossier de ce transfert pour continuer.
+Ya hay un cambio de ubicación pendiente.	Un changement d’emplacement est déjà en attente.
+No se pudo guardar la ubicación original de la descarga.	Impossible d’enregistrer l’emplacement d’origine du téléchargement.
+Elige la carpeta de esta descarga en su nueva ubicación.	Choisissez le dossier de ce téléchargement à son nouvel emplacement.
+La ubicación de la descarga cambió después de elegir la carpeta.	L’emplacement du téléchargement a changé après la sélection du dossier.
+Hay dos entradas de la biblioteca para esta descarga.	Deux entrées de la bibliothèque correspondent à ce téléchargement.
+El índice del torrent no es un archivo.	L’index enregistré du torrent n’est pas un fichier ordinaire.
+La carpeta elegida cambió desde que se comprobó. Vuelve a seleccionarla.	Le dossier choisi a changé depuis sa vérification. Sélectionnez-le à nouveau.
+No se pudo descartar el mapa de piezas anterior.	Impossible d’effacer la carte des pièces de l’ancien emplacement.
+El índice no corresponde a esta descarga.	L’index du torrent appartient à un autre téléchargement.
+Esta pieza	Cette pièce
+Anunciada	Annoncée
+No anunciada	Non annoncée
+Sin datos	Inconnu
+Solo quienes la anuncian	Pairs qui annoncent cette pièce uniquement
+Volver a la lista de pares	Revenir à la liste des pairs
+Pieza de reproducción	Pièce en lecture
+La pieza ya está verificada en este equipo.	Cette pièce a été vérifiée sur cet appareil.
+La información de esta pieza no está disponible.	Les informations sur cette pièce sont indisponibles.
+Consultando la pieza…	Vérification de la pièce…
+ B/s	 o/s
+Ambos límites	Les deux limites
+El perfil se comparte entre las transferencias. Usa 0 para seguirlo.	0 utilise la limite du profil, partagée entre les transferts.
+Máximo actual	Maximum actuel
+Máximo al guardar	Après validation
+Máximo de bajada	Maximum en réception
+Máximo de subida	Maximum en envoi
+{0} en espera	{0} en attente
+Pendientes de revisión	Éléments en attente
+Omitir	Ignorer
+Omitir {0}	Ignorer {0}
+Torrent duplicado	Torrent existant
+Ver menos notas	Voir moins de notes
+Ver las {0} notas	Voir les {0} notes
+Consultado el {0} a las {1}	Vérifié le {0} à {1}
+Notas guardadas de la versión {0}	Notes enregistrées pour la version {0}
+Mantener los controles visibles	Garder les commandes visibles
+Seleccionar solo este vídeo	Sélectionner uniquement cette vidéo
+Seleccionar solo este vídeo y 1 subtítulo	Sélectionner uniquement cette vidéo et 1 sous-titre
+Seleccionar solo este vídeo y {0} subtítulos	Sélectionner uniquement cette vidéo et {0} sous-titres
+Ver detalles	Afficher les détails
+Opciones avanzadas	Options avancées
+Añadir trackers…	Ajouter des trackers…
+Copiar nombre	Copier le nom
+Copiar nombres	Copier les noms
+Copiar info hash	Copier l’info hash
+Copiar hashes	Copier les info hash
+Copiar enlaces magnet	Copier les liens magnet
+{0} enlaces magnet copiados	{0} liens magnet copiés
+Usa el nombre original y omite los trackers. Solo para torrents públicos.	Utilise le nom d’origine et omet les trackers. Torrents publics uniquement.
+No se copió ningún enlace. Revisa la selección y vuelve a intentarlo.	Aucun lien copié. Vérifiez la sélection et réessayez.
+No se copió ningún enlace. Para un torrent privado, usa «Compartir transferencia…» por separado.	Aucun lien copié. Utilisez « Partager le transfert… » pour chaque torrent privé séparément.
+Espacio	Espace
+Intro	Entrée
+Ctrl+Intro	Ctrl+Entrée
+Supr	Suppr
+Ctrl+Mayús+S	Ctrl+Maj+S
+Cambiar nombre en la biblioteca…	Renommer dans la bibliothèque…
+Cambiar nombre en la biblioteca	Renommer dans la bibliothèque
+Nombre en la biblioteca	Nom dans la bibliothèque
+Nombre original · {0}	Nom d’origine · {0}
+Usar nombre original	Utiliser le nom d’origine
+Los archivos y el enlace magnet siguen intactos.	Les fichiers et le lien magnet restent inchangés.
+Escribe un nombre válido para la biblioteca.	Saisissez un nom valide pour la bibliothèque.
+No se pudo guardar el nombre en la biblioteca.	Impossible d’enregistrer le nom dans la bibliothèque.
+Copiar rutas relativas	Copier les chemins relatifs
+Ruta relativa copiada	Chemin relatif copié
+{0} rutas relativas copiadas	{0} chemins relatifs copiés
+Nombre copiado	Nom copié
+{0} nombres copiados	{0} noms copiés
+Info hash copiado	Info hash copié
+{0} hashes copiados	{0} info hash copiés
+Ubicación copiada	Emplacement copié
+No se pudo abrir la carpeta en el Explorador. Comprueba la ubicación y los permisos.	Impossible d’ouvrir le dossier dans l’Explorateur. Vérifiez son emplacement et les autorisations.
+El Explorador no pudo abrir esta ruta larga. Prueba con una carpeta de descarga más cercana a la raíz de la unidad.	L’Explorateur n’a pas pu ouvrir ce chemin long. Choisissez un dossier de téléchargement plus proche de la racine du lecteur.

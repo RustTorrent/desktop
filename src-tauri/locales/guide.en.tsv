@@ -1,0 +1,43 @@
+Abrir un torrent	Open a torrent
+Elige un archivo .torrent o arrástralo a la ventana. Podrás revisar su contenido y la carpeta de destino antes de empezar.	Choose a .torrent file or drag it into the window. You can review its contents and destination before you start.
+Añadir desde un enlace	Add from a link
+Pega un enlace magnet y pulsa «Ver archivos». Cuando lleguen los metadatos podrás elegir qué descargar.	Paste a magnet link and select “View files”. Once the metadata arrives, you can choose what to download.
+Organizar transferencias	Organize transfers
+Filtra las transferencias por estado o por categoría. Abre el menú de una transferencia para asignarle una categoría.	Filter transfers by status or category. Open a transfer's menu to assign a category.
+Seguir una transferencia	Follow a transfer
+Selecciona una fila para ver sus archivos y pares. Para pausar o reanudar varias transferencias, usa Ctrl+clic para elegirlas una a una o Mayús+clic para seleccionar un intervalo.	Select a row to see its files and peers. To pause or resume several transfers, Ctrl-click to choose individual rows or Shift-click to select a range.
+Explorar el contenido	Browse the contents
+Pulsa una carpeta para entrar. La ruta superior te permite volver. En Pares y Trackers puedes consultar de dónde llegan los datos.	Click a folder to open it. Use the path above to go back. Peers and Trackers show where the data comes from.
+Elegir qué descargar	Choose what to download
+Marca archivos sueltos o una carpeta entera. Un guion indica una selección parcial. Guarda los cambios cuando termines.	Select individual files or a whole folder. A dash indicates a partial selection. Save when you're done.
+Reproducir aquí	Play here
+Pulsa el triángulo junto al archivo para abrir el reproductor. Puede empezar en cuanto estén disponibles las piezas que necesita.	Select the triangle beside a file to open the player. Playback can start as soon as the pieces it needs are available.
+Idioma y apariencia	Language and appearance
+Abre Ajustes con Ctrl+, y busca por nombre la opción que necesitas. Puedes probar un tema y pulsar Cancelar para volver al anterior.	Open Settings with Ctrl+, and find an option by name. Preview a theme and choose Cancel to return to the previous one.
+Controlar la reproducción	Control playback
+Pulsa Espacio para pausar o continuar. Con ← y → saltas {0} segundos. En el vídeo o en la barra, mantén Mayús para ajustar de segundo en segundo.	Press Space to pause or resume. The arrows ← and → skip {0} seconds. On the picture or seek bar, hold Shift to move one second at a time.
+Buscar un momento	Jump to a moment
+Arrastra la barra y suelta para saltar. Esc cancela el arrastre. Ctrl+G abre los tiempos y capítulos. Usa Ctrl+RePág o Ctrl+AvPág para saltar de capítulo.	Drag the seek bar and release to jump. Esc cancels the drag. Ctrl+G opens time entry and chapters. Use Ctrl+Page Up or Ctrl+Page Down to jump between chapters.
+Audio y subtítulos	Audio and subtitles
+Elige el audio y los subtítulos, o añade subtítulos desde tu equipo. En Sincronización puedes adelantar o retrasar cada pista.	Choose the audio and subtitles or add a subtitle file from your computer. Open Synchronization to shift either track earlier or later.
+Elegir el encuadre	Frame the picture
+Puedes ver el fotograma entero o llenar la ventana recortando los bordes. Pulsa F para alternar la pantalla completa.	See the whole frame or crop the edges to fill the window. Press F to toggle full screen.
+Continuar con otro archivo	Play another file
+Con ocho archivos o más, busca con Ctrl+F. Recorre la lista con ↓/↑ y pulsa Intro para reproducir. «Reproducir el siguiente» encadena los archivos.	With eight or more files, search with Ctrl+F. Browse with ↓/↑ and press Enter to play. Turn on “Autoplay next file” to keep watching.
+Guía rápida (F1)	Quick tour (F1)
+Paso {0} de {1}	Step {0} of {1}
+Ver el vídeo junto a la biblioteca	Watch alongside the library
+Separa el reproductor para gestionar las descargas mientras ves el vídeo. Puedes fijar su ventana encima o volver a acoplarla en el mismo punto.	Open the player in a separate window to manage downloads while watching. You can keep it on top or dock it again at the same position.
+Reproducir en el televisor	Play on a TV
+Abre Enviar a TV para elegir un receptor de tu red. Elige Este equipo para volver al reproductor local.	Open Cast to TV to choose a receiver on your network. Choose This computer to return to local playback.
+Cerrar guía	Close guide
+Atrás	Back
+Probar ahora	Try it now
+Terminar	Finish
+Siguiente	Next
+Ver qué partes ya tienes	See which parts you have
+Abre Piezas y elige un archivo. Cada tramo muestra cuántas piezas ha verificado RustTorrent en tu equipo.	Open Pieces and choose a file. Each group shows how many pieces RustTorrent has verified on your device.
+Elegir el turno de descarga	Choose the download order
+Pulsa «Puesto» para ordenar la lista. Desde el menú de una transferencia puedes cambiar su turno o elegir «Descargar ahora» para darle una plaza.	Click Position to sort the list. Open a transfer’s menu to change its place in line or choose Download now to give it an active slot.
+Elegir qué archivo va primero	Choose which file downloads first
+Selecciona archivos o carpetas con Ctrl+clic. Usa Mayús+clic para marcar un intervalo. Abre «Prioridad» y elige qué piezas se descargarán primero.	Ctrl-click files or folders to select them together. Shift-click to select a range. Open “Priority” to choose which pieces download first.

@@ -1,0 +1,16 @@
+RustTorrent uses VideoLAN's libVLC 3.0.24 to decode audio, video and subtitles.
+RustTorrent distributes the libraries and their modules as provided by VideoLAN.
+COPYING.txt contains the player's GPL license and COPYING.LIB contains libVLC's
+LGPL license. AUTHORS.txt and THANKS.txt credit the VideoLAN contributors.
+
+Official Windows distribution
+https://download.videolan.org/pub/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.zip
+SHA-256: fcf30850371ad10c9373cc4f0f4501e7dee49e3e9ae9f20c72fb2661a1ca6323
+
+The same RustTorrent release offers a separate source download.
+RustTorrent-media-sources-3.0.24.zip preserves the complete upstream source
+tree, including the contents and permissions of each file.
+The files in contrib/src record the versions, origins, hashes and patches
+of third-party libraries used in the VideoLAN build.
+https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz
+SHA-256: e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf

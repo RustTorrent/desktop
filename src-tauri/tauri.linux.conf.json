@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "fileAssociations": [
+      { "ext": ["torrent"], "name": "BitTorrent", "mimeType": "application/x-bittorrent" }
+    ]
+  }
+}

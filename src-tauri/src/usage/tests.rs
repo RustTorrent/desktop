@@ -1,0 +1,183 @@
+use super::*;
+use axum::{
+    Router,
+    extract::Request,
+    http::{Method, header},
+};
+use tokio::{net::TcpListener, sync::mpsc, time::timeout};
+
+#[test]
+fn only_https_origins_without_credentials_paths_or_metadata_are_accepted() {
+    assert!(parse_origin("https://metrics.example.org").is_some());
+    for invalid in [
+        "",
+        "http://metrics.test",
+        "https://metrics.test/v1",
+        "https://user@metrics.test",
+        "https://:secret@metrics.test",
+        "https://metrics.test/?profile=x",
+        "https://metrics.test/#id",
+    ] {
+        assert!(parse_origin(invalid).is_none(), "{invalid}");
+    }
+}
+
+#[test]
+fn consent_belongs_to_the_profile_and_to_the_origin_shown_when_enabling() -> anyhow::Result<()> {
+    let first = tempfile::tempdir()?;
+    let second = tempfile::tempdir()?;
+    let destination = Url::parse("https://metrics.example.org/")?;
+    let equivalent = Url::parse("https://METRICS.example.org:443")?;
+    let replacement = Url::parse("https://metrics.example.org:8443/")?;
+    let first = first.path();
+    assert!(!consent_for(first, Some(&destination)));
+    for old in ["true", "false", "bad"] {
+        fs::write(first.join(CONSENT), old)?;
+        assert!(!consent_for(first, Some(&destination)));
+    }
+    assert!(save_consent_for(first, true, None).is_err());
+    save_consent_for(first, true, Some(&destination))?;
+    assert!(consent_for(first, Some(&equivalent)));
+    assert!(!consent_for(second.path(), Some(&destination)));
+    assert!(!consent_for(first, Some(&replacement)));
+    assert!(!consent_for(first, None));
+    save_consent_for(first, true, Some(&replacement))?;
+    assert!(consent_for(first, Some(&replacement)));
+    assert!(!consent_for(first, Some(&destination)));
+    save_consent_for(first, false, Some(&replacement))?;
+    assert!(!consent_for(first, Some(&replacement)));
+    Ok(())
+}
+
+#[test]
+fn restarts_clock_rollbacks_and_missed_days_never_replay_activity() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path();
+    assert_eq!(reserve(path, 190)?, Some(true));
+    assert_eq!(reserve(path, 190)?, None);
+    assert_eq!(reserve(path, 191)?, Some(false));
+    assert_eq!(reserve(path, 192)?, Some(true));
+    assert_eq!(reserve(path, 191)?, None);
+    assert_eq!(reserve(path, 420)?, Some(true));
+    assert_eq!(fs::read_to_string(path.join(LAST_QUARTER))?, "420");
+    fs::write(path.join(LAST_QUARTER), "damaged")?;
+    assert_eq!(reserve(path, 421)?, None);
+    assert_eq!(reserve(path, 422)?, Some(false));
+    Ok(())
+}
+
+// The local server controls every response and records exactly what reached the wire.
+// A test can revoke consent while the readiness response is still pending.
+type Received = (String, tokio::sync::oneshot::Sender<String>);
+
+async fn server() -> anyhow::Result<(Url, mpsc::UnboundedReceiver<Received>)> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    let origin = Url::parse(&format!("http://{}", listener.local_addr()?))?;
+    let (tx, rx) = mpsc::unbounded_channel();
+    let app = Router::new().fallback(move |request: Request| {
+        let tx = tx.clone();
+        async move {
+            assert_eq!(request.method(), Method::GET);
+            assert!(request.uri().query().is_none());
+            assert_eq!(request.headers()[header::USER_AGENT], USER_AGENT);
+            for key in [header::COOKIE, header::REFERER, header::AUTHORIZATION] {
+                assert!(!request.headers().contains_key(key));
+            }
+            let path = request.uri().path().to_owned();
+            assert!(
+                axum::body::to_bytes(request.into_body(), 0)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+            let (reply, body) = tokio::sync::oneshot::channel();
+            tx.send((path, reply)).unwrap();
+            body.await.unwrap_or_default()
+        }
+    });
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    Ok((origin, rx))
+}
+
+async fn next(
+    rx: &mut mpsc::UnboundedReceiver<Received>,
+    path: &str,
+) -> anyhow::Result<tokio::sync::oneshot::Sender<String>> {
+    let (seen, reply) = timeout(Duration::from_secs(3), rx.recv()).await?.unwrap();
+    assert_eq!(seen, path);
+    Ok(reply)
+}
+
+#[tokio::test]
+async fn consent_readiness_recovery_and_restart_use_only_the_three_fixed_paths()
+-> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (origin, mut requests) = server().await?;
+    let (consent, rx) = watch::channel(false);
+    let short = Duration::from_millis(20);
+    let worker = tokio::spawn(run(dir.path().into(), origin.clone(), rx, short));
+    assert!(timeout(short * 5, requests.recv()).await.is_err());
+    consent.send(true)?;
+    next(&mut requests, READY)
+        .await?
+        .send("<html>fallback</html>".into())
+        .unwrap();
+    assert!(timeout(short, requests.recv()).await.is_err());
+    let pending = next(&mut requests, READY).await?;
+    consent.send(false)?;
+    pending.send("rusttorrent-metrics-v1".into()).unwrap();
+    assert!(timeout(short * 5, requests.recv()).await.is_err());
+    assert!(!dir.path().join(LAST_QUARTER).exists());
+    consent.send(true)?;
+    next(&mut requests, READY)
+        .await?
+        .send("rusttorrent-metrics-v1\n".into())
+        .unwrap();
+    for path in [OPEN, ACTIVE_DAY, ACTIVE_QUARTER] {
+        next(&mut requests, path).await?.send("ok".into()).unwrap();
+    }
+    drop(consent);
+    timeout(short * 50, worker).await??;
+
+    let (consent, rx) = watch::channel(true);
+    let worker = tokio::spawn(run(dir.path().into(), origin, rx, short));
+    next(&mut requests, READY)
+        .await?
+        .send("rusttorrent-metrics-v1".into())
+        .unwrap();
+    next(&mut requests, OPEN).await?.send("ok".into()).unwrap();
+    assert!(timeout(short * 5, requests.recv()).await.is_err());
+    consent.send(false)?;
+    // Yield so the worker observes revocation before opting in again.
+    tokio::task::yield_now().await;
+    consent.send(true)?;
+    next(&mut requests, READY)
+        .await?
+        .send("rusttorrent-metrics-v1".into())
+        .unwrap();
+    assert!(timeout(short * 5, requests.recv()).await.is_err());
+    assert!(!consent.is_closed());
+    drop(consent);
+    timeout(short * 50, worker).await??;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires the separate activity Pages directory in RUSTTORRENT_TEST_ACTIVITY_SITE"]
+async fn opt_in_accepts_the_static_pages_responses_over_loopback() -> anyhow::Result<()> {
+    let site = PathBuf::from(std::env::var("RUSTTORRENT_TEST_ACTIVITY_SITE")?);
+    let profile = tempfile::tempdir()?;
+    let (destination, mut requests) = server().await?;
+    let (consent, rx) = watch::channel(consent_for(profile.path(), Some(&destination)));
+    let worker = tokio::spawn(run(profile.path().into(), destination.clone(), rx, PROBE_DELAY));
+    assert!(timeout(Duration::from_millis(100), requests.recv()).await.is_err());
+    save_consent_for(profile.path(), true, Some(&destination))?;
+    consent.send(consent_for(profile.path(), Some(&destination)))?;
+    for path in [READY, OPEN, ACTIVE_DAY, ACTIVE_QUARTER] {
+        let body = fs::read_to_string(site.join(path.trim_start_matches('/')))?;
+        next(&mut requests, path).await?.send(body).unwrap();
+    }
+    drop(consent);
+    timeout(Duration::from_secs(3), worker).await??;
+    Ok(())
+}

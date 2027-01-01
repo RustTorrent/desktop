@@ -1,0 +1,450 @@
+Ir a un momento	Aller à un instant
+Ir a un momento (Ctrl+G)	Aller à un instant (Ctrl+G)
+Ir a un momento (Ctrl+G) · {0}	Aller à un instant (Ctrl+G) · {0}
+Tiempo de destino	Position souhaitée
+Duración · {0}	Durée · {0}
+Ej. 1:30, +15, −10	Ex. 1:30, +15, −10
+El tiempo supera la duración del archivo.	Cet instant dépasse la durée du fichier.
+Usa + o − para saltar desde {0}.	Utilisez + ou − pour avancer ou reculer à partir de {0}.
+Destino · {0}	Destination · {0}
+Desde {0}	Depuis {0}
+El destino queda antes del inicio.	Cet instant précède le début du fichier.
+Introduce segundos, minutos:segundos u horas:minutos:segundos.	Saisissez des secondes, minutes:secondes ou heures:minutes:secondes.
+Saltar	Aller
+Reproducción	Lecture
+Encuadre	Cadrage
+Salto corto	Intervalle de saut
+Al reabrir un archivo	À la réouverture d’un fichier
+Preguntar	Demander
+Continuar automáticamente	Reprendre automatiquement
+Se aplica a las flechas, a J y L y a los botones del reproductor.	S’applique aux flèches, aux touches J et L et aux boutons du lecteur.
+Capítulos	Chapitres
+Capítulo {0}	Chapitre {0}
+Sincronización	Synchronisation
+Cerrar sincronización	Fermer la synchronisation
+Restablecer	Réinitialiser
+Un valor positivo retrasa la pista.	Une valeur positive retarde la piste.
+Adelantar el audio 50 ms	Avancer le son de 50 ms
+Retrasar el audio 50 ms	Retarder le son de 50 ms
+Adelantar los subtítulos 50 ms	Avancer les sous-titres de 50 ms
+Retrasar los subtítulos 50 ms	Retarder les sous-titres de 50 ms
+Restablecer el desfase del audio	Réinitialiser le décalage audio
+Restablecer el desfase de los subtítulos	Réinitialiser le décalage des sous-titres
+El capítulo ya no está disponible.	Ce chapitre n’est plus disponible.
+La pista ya no está activa.	Cette piste n’est plus active.
+No se pudo ajustar el desfase.	Impossible de régler le décalage.
+Buscar televisores en mi red…	Rechercher des téléviseurs sur mon réseau…
+Windows puede pedir permiso para buscar o emitir en redes privadas.	Windows peut demander l’autorisation de rechercher ou de diffuser sur un réseau privé.
+Enviar a TV	Diffuser sur un téléviseur
+Este equipo	Cet ordinateur
+Buscando en la red local…	Recherche sur le réseau local…
+No se han encontrado dispositivos Google Cast en esta red.	Aucun appareil Google Cast trouvé sur ce réseau.
+Este dispositivo solo reproduce audio.	Cet appareil ne lit que l’audio.
+Salida en {0}	Sortie sur {0}
+No se pudo iniciar la búsqueda de televisores.	Impossible de lancer la recherche de téléviseurs.
+No se pudo cambiar el destino de reproducción.	Impossible de changer la sortie de lecture.
+Añadir y reproducir	Ajouter et lire
+Añadir y reproducir…	Ajouter et lire…
+Añadir y reproducir este archivo	Ajouter et lire ce fichier
+Desmarca «Añadir en pausa» para reproducir.	Décochez « Ajouter en pause » pour lancer la lecture.
+No se pudieron leer los límites de velocidad	Impossible de lire les limites de débit
+Introduce un límite entre 0 y 976562 KiB/s.	Saisissez une limite comprise entre 0 et 976562 Kio/s.
+El torrent contiene un nombre de archivo no válido para Windows o Linux	Le torrent contient un nom de fichier incompatible avec Windows ou Linux
+La ruta de descarga contiene un enlace: {0}	Le chemin de téléchargement contient un lien : {0}
+La carpeta solicitada no es válida.	Le dossier demandé est invalide.
+La carpeta del archivo ha cambiado.	Le dossier du fichier a changé.
+La carpeta de esta descarga no corresponde al torrent	Le dossier de téléchargement ne correspond pas au torrent
+Ruta de descarga incompleta	Chemin de téléchargement incomplet
+El torrent contiene enlaces simbólicos	Le torrent contient des liens symboliques
+El torrent contiene nombres de archivo duplicados	Le torrent contient des noms de fichier en double
+No se pudo abrir la sesión de RustTorrent.	Impossible d’ouvrir la session RustTorrent.
+Este torrent ya no está en la biblioteca	Ce torrent ne figure plus dans la bibliothèque
+No se pudieron guardar los límites	Impossible d’enregistrer les limites
+La carpeta no pertenece a esta descarga.	Ce dossier n’appartient pas à ce téléchargement.
+Este torrent privado necesita un tracker de su editor o la dirección de un par.	Ce torrent privé nécessite un tracker de son éditeur ou l’adresse d’un pair.
+Añade un tracker en la pestaña Trackers para encontrar pares. También puedes activar DHT en Ajustes.	Ajoutez un tracker dans l’onglet Trackers pour trouver des pairs. Vous pouvez aussi activer la DHT dans les paramètres.
+La lista de trackers ha cambiado. Vuelve a abrirla para editarla.	La liste des trackers a changé. Rouvrez-la pour la modifier.
+No se pudieron guardar los trackers en la biblioteca.	Impossible d’enregistrer les trackers dans la bibliothèque.
+Selecciona al menos un archivo para descargar.	Sélectionnez au moins un fichier à télécharger.
+La selección contiene un archivo que ya no está disponible.	Un fichier sélectionné n’est plus disponible.
+Espera a que termine la verificación para cambiar la selección.	Attendez la fin de la vérification pour modifier la sélection.
+No se pudo cambiar la selección de archivos	Impossible de modifier la sélection de fichiers
+El archivo .torrent supera los 16 MiB	Le fichier .torrent dépasse 16 Mio
+El archivo .torrent no es válido	Fichier .torrent invalide
+Selecciona al menos un archivo.	Sélectionnez au moins un fichier.
+La selección contiene un archivo no disponible.	Un fichier sélectionné est indisponible.
+Quedan archivos pendientes de una retirada anterior. Cierra los archivos o conecta la unidad e inténtalo de nuevo.	Il reste des fichiers d’une suppression précédente. Fermez-les ou reconnectez le disque, puis réessayez.
+Ruta no válida	Chemin invalide
+No se pudo añadir el torrent	Impossible d’ajouter le torrent
+El enlace magnet es demasiado largo	Le lien magnet est trop long
+El enlace magnet no es válido	Lien magnet invalide
+Introduce un enlace magnet	Saisissez un lien magnet
+Se necesita un torrent BitTorrent v1 o híbrido	Un torrent BitTorrent v1 ou hybride est nécessaire
+Este magnet necesita un tracker o la dirección de un par. Para usar DHT, activa las conexiones entrantes en Ajustes y reinicia RustTorrent.	Ce magnet nécessite un tracker ou l’adresse d’un pair. Pour utiliser la DHT, activez les connexions entrantes dans les paramètres et redémarrez RustTorrent.
+Ningún par ha enviado los metadatos a tiempo. Prueba de nuevo o abre un archivo .torrent	Aucun pair n’a envoyé les métadonnées à temps. Réessayez ou ouvrez un fichier .torrent
+No se pudieron leer los metadatos del magnet	Impossible de lire les métadonnées du magnet
+Los metadatos superan el límite de 16 MiB.	Les métadonnées dépassent la limite de 16 Mio.
+No se pudieron restaurar los archivos de una retirada interrumpida.	Impossible de restaurer les fichiers après une suppression interrompue.
+Confirma qué descarga y archivos quieres eliminar.	Confirmez le téléchargement et les fichiers à supprimer.
+Este torrent ya no está en la biblioteca.	Ce torrent ne figure plus dans la bibliothèque.
+La descarga seleccionada ha cambiado. Vuelve a abrir sus opciones.	Le téléchargement sélectionné a changé. Rouvrez ses options.
+Espera a que termine la verificación de los archivos y vuelve a intentarlo.	Attendez la fin de la vérification des fichiers, puis réessayez.
+No se pudo restaurar la descarga. Cierra sus archivos y vuelve a intentarlo.	Impossible de restaurer le téléchargement. Fermez ses fichiers et réessayez.
+No se pudieron apartar los archivos. Cierra los que estén abiertos y vuelve a intentarlo. {0}	Impossible de déplacer provisoirement les fichiers. Fermez les fichiers ouverts et réessayez. {0}
+La retirada se canceló. Reanuda la descarga cuando los archivos estén disponibles.	La suppression a été annulée. Reprenez le téléchargement lorsque les fichiers seront disponibles.
+No se pudo quitar el torrent de la biblioteca.	Impossible de retirer le torrent de la bibliothèque.
+La transferencia se quitó. Cierra los archivos que estén abiertos y vuelve a intentarlo para terminar el borrado.	Le transfert a été retiré. Fermez les fichiers ouverts et réessayez pour terminer leur suppression.
+El archivo ya no está disponible	Le fichier n’est plus disponible
+Selecciona un archivo de audio o vídeo	Sélectionnez un fichier audio ou vidéo
+Incluye este archivo en la descarga para reproducirlo.	Incluez ce fichier dans le téléchargement pour le lire.
+Reanuda la descarga para reproducir este archivo	Reprenez le téléchargement pour lire ce fichier
+No se pudo abrir el puerto local para reproducir el archivo	Impossible d’ouvrir le port local pour la lecture
+Ruta incompleta	Chemin incomplet
+Elige una carpeta con una ruta absoluta.	Choisissez un dossier avec un chemin absolu.
+La carpeta no está disponible. Comprueba la unidad de {0}.	Le dossier est indisponible. Vérifiez le disque contenant {0}.
+El destino debe ser una carpeta.	La destination doit être un dossier.
+La ruta elegida no se puede guardar.	Impossible d’enregistrer le chemin choisi.
+No se pudieron leer las preferencias de carpetas	Impossible de lire les préférences des dossiers
+No se pudo completar el traslado a {0}. Comprueba que la unidad de la biblioteca permite escribir y vuelve a abrir RustTorrent. {1}	Impossible de terminer le déplacement vers {0}. Vérifiez que le disque de la bibliothèque est accessible en écriture et rouvrez RustTorrent. {1}
+No se pudo guardar la preferencia de carpeta	Impossible d’enregistrer la préférence de dossier
+No se pudo crear {0}.	Impossible de créer {0}.
+No se puede escribir en la carpeta elegida	Impossible d’écrire dans le dossier choisi
+La descarga ya está en esa carpeta.	Le téléchargement se trouve déjà dans ce dossier.
+El destino está dentro de la propia descarga.	La destination se trouve dans le dossier du téléchargement.
+Origen sin carpeta superior	Le dossier source n’a pas de dossier parent
+Carpeta temporal no válida	Dossier temporaire invalide
+Elige una carpeta de la misma unidad en la que puedas escribir	Choisissez un dossier accessible en écriture sur le même disque
+La ubicación guardada no pertenece a esta descarga.	L’emplacement enregistré n’appartient pas à ce téléchargement.
+Destino incompleto	Destination incomplète
+La carpeta de destino ha cambiado.	Le dossier de destination a changé.
+Elige un destino fuera de la descarga.	Choisissez une destination extérieure au dossier de téléchargement.
+Ya existe una carpeta con esta descarga en el destino.	Un dossier pour ce téléchargement existe déjà à destination.
+La carpeta de origen ha cambiado.	Le dossier source a changé.
+La carpeta contiene un elemento ajeno al torrent: {0}. Muévelo antes de trasladar la descarga.	Le dossier contient un élément extérieur au torrent : {0}. Déplacez-le avant de déplacer le téléchargement.
+Identificador de descarga no válido.	Identifiant de téléchargement invalide.
+Formato de biblioteca desconocido.	Format de bibliothèque inconnu.
+Descarga sin ubicación.	Le téléchargement n’a pas d’emplacement.
+La ubicación de la descarga cambió después de programar el traslado.	L’emplacement du téléchargement a changé après la planification du déplacement.
+No se pudo leer el índice de archivos del torrent	Impossible de lire l’index des fichiers du torrent
+El índice no corresponde a esta descarga.	L’index ne correspond pas à ce téléchargement.
+No se pudo mover la carpeta. Comprueba la unidad y cierra los archivos abiertos	Impossible de déplacer le dossier. Vérifiez le disque et fermez les fichiers ouverts
+No se pudo restaurar la carpeta de origen	Impossible de restaurer le dossier source
+No se pudo guardar la nueva ubicación	Impossible d’enregistrer le nouvel emplacement
+El enlace magnet no es válido.	Lien magnet invalide.
+Introduce un enlace magnet.	Saisissez un lien magnet.
+El archivo .torrent supera el límite de 16 MiB.	Le fichier .torrent dépasse la limite de 16 Mio.
+El archivo .torrent no es válido.	Fichier .torrent invalide.
+Los metadatos de este torrent no son válidos.	Les métadonnées du torrent sont invalides.
+El torrent no contiene archivos descargables.	Le torrent ne contient aucun fichier téléchargeable.
+Elige un archivo .torrent.	Choisissez un fichier .torrent.
+No se pudo abrir «{0}». {1}	Impossible d’ouvrir « {0} ». {1}
+«{0}» debe ser un archivo .torrent.	« {0} » doit être un fichier .torrent.
+Ruta de aplicación incompleta	Chemin de l’application incomplet
+La ruta del perfil debe ser absoluta	Le chemin du profil doit être absolu
+Carpeta de datos del usuario no disponible	Dossier de données utilisateur indisponible
+No se pudo iniciar RustTorrent.	Impossible de démarrer RustTorrent.
+La versión del motor multimedia es incompatible.	La version du moteur multimédia est incompatible.
+Falta el motor multimedia en la carpeta de RustTorrent.	Le moteur multimédia est absent du dossier RustTorrent.
+No se pudo cargar el motor multimedia.	Impossible de charger le moteur multimédia.
+No se pudo cargar libvlc.so.5.	Impossible de charger libvlc.so.5.
+El enlace de reproducción local no es válido.	Lien de lecture locale invalide.
+El reproductor necesita el enlace local de la descarga.	Le lecteur a besoin du lien local du téléchargement.
+No se pudo iniciar el motor multimedia.	Impossible de démarrer le moteur multimédia.
+No se pudo abrir la pista de la descarga.	Impossible d’ouvrir la piste de ce téléchargement.
+No se pudo preparar la reproducción.	Impossible de préparer la lecture.
+No se pudo iniciar la reproducción.	Impossible de lancer la lecture.
+Todavía no se puede avanzar en este archivo.	Il est encore impossible de se déplacer dans ce fichier.
+Velocidad de reproducción no válida.	Vitesse de lecture invalide.
+No se pudo cambiar la velocidad.	Impossible de modifier la vitesse de lecture.
+El volumen debe estar entre 0 y 100.	Le volume doit être compris entre 0 et 100.
+No se pudo cambiar el volumen.	Impossible de modifier le volume.
+Pista {0}	Piste {0}
+1 canal	1 canal
+{0} canales	{0} canaux
+Subtítulos de texto	Sous-titres texte
+Inglés	Anglais
+Español	Espagnol
+Francés	Français
+Alemán	Allemand
+Portugués	Portugais
+Italiano	Italien
+Chino	Chinois
+Japonés	Japonais
+Coreano	Coréen
+Ruso	Russe
+Árabe	Arabe
+Hindi	Hindi
+Bengalí	Bengali
+Urdu	Ourdou
+Indonesio	Indonésien
+Persa	Persan
+Neerlandés	Néerlandais
+Griego	Grec
+Turco	Turc
+Hebreo	Hébreu
+Polaco	Polonais
+Ucraniano	Ukrainien
+Checo	Tchèque
+Eslovaco	Slovaque
+Húngaro	Hongrois
+Rumano	Roumain
+Búlgaro	Bulgare
+Serbio	Serbe
+Croata	Croate
+Esloveno	Slovène
+Sueco	Suédois
+Finés	Finnois
+Danés	Danois
+Noruego	Norvégien
+Noruego bokmål	Norvégien bokmål
+Noruego nynorsk	Norvégien nynorsk
+Islandés	Islandais
+Estonio	Estonien
+Letón	Letton
+Lituano	Lituanien
+Vietnamita	Vietnamien
+Tailandés	Thaï
+Tamil	Tamoul
+Telugu	Télougou
+Maratí	Marathi
+Guyaratí	Gujarati
+Punyabí	Pendjabi
+Canarés	Kannada
+Malayálam	Malayalam
+Malayo	Malais
+Tagalo	Tagalog
+Catalán	Catalan
+Euskera	Basque
+Gallego	Galicien
+La pista de audio ya no está disponible.	La piste audio n’est plus disponible.
+La pista de subtítulos ya no está disponible.	La piste de sous-titres n’est plus disponible.
+Elige un archivo de subtítulos SRT, ASS, SSA o VTT.	Choisissez un fichier de sous-titres SRT, ASS, SSA ou VTT.
+La ruta de subtítulos no es válida.	Chemin des sous-titres invalide.
+No se pudieron cargar los subtítulos.	Impossible de charger les sous-titres.
+La ubicación de la carpeta de descarga ha cambiado.	L’emplacement du dossier de téléchargement a changé.
+La carpeta ha cambiado o contiene un enlace: {0}	Le dossier a changé ou contient un lien : {0}
+Se esperaba un archivo normal.	Un fichier ordinaire était attendu.
+Carpeta no válida.	Dossier invalide.
+La carpeta de descarga ya no corresponde a este torrent.	Le dossier de téléchargement ne correspond plus à ce torrent.
+Nombre de archivo vacío.	Nom de fichier vide.
+Ruta de archivo no válida.	Chemin du fichier invalide.
+Nombre de archivo no válido.	Nom de fichier invalide.
+Hay dos archivos con el mismo nombre.	Deux fichiers ont le même nom.
+Ubicación incompleta.	Emplacement incomplet.
+La carpeta de descargas no está disponible.	Le dossier de téléchargement est indisponible.
+Comprueba la carpeta {0}.	Vérifiez le dossier {0}.
+Ya hay un archivo en la ubicación provisional.	Un fichier existe déjà à l’emplacement temporaire.
+Hay una retirada anterior pendiente para este torrent.	Une suppression antérieure est en attente pour ce torrent.
+Registro de retirada no válido.	Journal de suppression invalide.
+Formato de sesión desconocido.	Format de session inconnu.
+No se pudieron restaurar los archivos de {0}. Comprueba que la unidad está conectada y que los archivos están cerrados.	Impossible de restaurer les fichiers de {0}. Vérifiez que le disque est connecté et que les fichiers sont fermés.
+Identificador de torrent no válido.	Identifiant de torrent invalide.
+Hay otra sesión de RustTorrent abierta que no ha respondido.	Une autre session RustTorrent est ouverte et ne répond pas.
+Petición de apertura no válida	Demande d’ouverture invalide
+No se pudo confirmar la petición de apertura	Impossible de confirmer la demande d’ouverture
+No se pudo abrir el reproductor	Impossible d’ouvrir le lecteur
+La dirección de la línea {0} contiene espacios o caracteres no válidos.	L’adresse à la ligne {0} contient des espaces ou des caractères invalides.
+Revisa la dirección del tracker en la línea {0}.	Vérifiez l’adresse du tracker à la ligne {0}.
+Revisa la línea {0}. Usa HTTP, HTTPS o UDP. Los trackers UDP necesitan un puerto.	Vérifiez la ligne {0}. Utilisez HTTP, HTTPS ou UDP. Les trackers UDP nécessitent un port.
+Se admiten hasta 256 trackers por torrent.	Un torrent peut contenir jusqu’à 256 trackers.
+El índice de versiones supera el tamaño permitido.	L’index des versions dépasse la taille autorisée.
+Falta el paquete para este equipo.	Le paquet pour cet appareil est absent.
+Ya hay una actualización en curso.	Une mise à jour est déjà en cours.
+No hay una actualización disponible.	Aucune mise à jour n’est disponible.
+La versión disponible ha cambiado.	La version disponible a changé.
+Abre la AppImage instalada para actualizarla.	Ouvrez l’AppImage installée pour la mettre à jour.
+Ruta de AppImage no válida	Chemin de l’AppImage invalide
+El paquete supera el tamaño permitido.	Le paquet dépasse la taille autorisée.
+Faltan {0} en la unidad de la carpeta temporal de Windows para preparar la actualización.	Pour préparer la mise à jour, libérez encore {0} sur le disque du dossier temporaire de Windows.
+Libera espacio en la unidad de la carpeta temporal de Windows para preparar la actualización.	Libérez de l’espace sur le disque du dossier temporaire de Windows pour préparer la mise à jour.
+La carpeta temporal de Windows ha alcanzado su cuota de almacenamiento. Libera espacio o amplía la cuota y vuelve a intentarlo.	Le dossier temporaire de Windows a atteint son quota de stockage. Libérez de l’espace ou augmentez le quota, puis réessayez.
+La firma del instalador no es válida.	La signature du programme d’installation est invalide.
+La firma no corresponde a esta versión.	La signature ne correspond pas à cette version.
+La firma corresponde a un instalador de otra plataforma.	La signature correspond à un programme d’installation pour une autre plateforme.
+Falta SystemRoot	SystemRoot est absent
+Esta transferencia ha cambiado.	Ce transfert a changé.
+No se pudo guardar la preferencia: {0}	Impossible d’enregistrer la préférence : {0}
+Volver a transferencias (Esc)	Retour aux transferts (Échap)
+Acoplar a la biblioteca	Rattacher à la bibliothèque
+Reproducir en una ventana separada	Lire dans une fenêtre séparée
+Ver reproductor	Afficher le lecteur
+Mantener encima	Toujours au premier plan
+Reanudar reproducción	Reprendre la lecture
+Continuar desde {0}	Reprendre à {0}
+Desde el principio	Depuis le début
+AirPlay por IP…	AirPlay par IP…
+Dirección del receptor AirPlay	Adresse du récepteur AirPlay
+Introduce la dirección IPv4 local del televisor.	Saisissez l’adresse IPv4 locale du téléviseur.
+Enviar por AirPlay	Envoyer via AirPlay
+Volver a este equipo	Revenir à cet ordinateur
+Cancelar envío	Annuler l’envoi
+Enviando el archivo a {0}	Envoi du fichier à {0}
+Conectando con {0}…	Connexion à {0}…
+El receptor AirPlay no responde.	Le récepteur AirPlay ne répond pas.
+El receptor AirPlay requiere autenticación o emparejamiento.	Ce récepteur AirPlay nécessite une authentification ou un jumelage.
+El receptor no admite la reproducción por URL de AirPlay.	Ce récepteur ne prend pas en charge la lecture d’URL AirPlay.
+El receptor AirPlay rechazó el control de reproducción.	Le récepteur AirPlay a refusé la commande de lecture.
+El receptor no ofrece el estado de reproducción de AirPlay.	Le récepteur ne signale pas l’état de lecture AirPlay.
+Respuesta de AirPlay demasiado grande.	La réponse AirPlay est trop volumineuse.
+El receptor envió un estado AirPlay no compatible.	Le récepteur a envoyé un état AirPlay incompatible.
+El receptor AirPlay no ha leído el archivo. Comprueba el formato y la conexión de red.	Le récepteur AirPlay n’a pas lu le fichier. Vérifiez le format et la connexion réseau.
+La conexión de envío se ha cerrado.	La connexion de diffusion a été fermée.
+El receptor AirPlay ha dejado de indicar su posición.	Le récepteur AirPlay a cessé de signaler sa position.
+Salir de pantalla completa (F)	Quitter le plein écran (F)
+Pantalla completa (F)	Plein écran (F)
+Lista	Liste
+Lista de reproducción de esta descarga	Liste de lecture de ce téléchargement
+Imagen	Image
+Ajustar a la ventana	Ajuster à la fenêtre
+Llenar y recortar	Remplir et recadrer
+Lista de reproducción	Liste de lecture
+Reproducir el siguiente	Lire le fichier suivant
+Si la descarga está activa, RustTorrent prepara el inicio del siguiente archivo durante los últimos segundos de reproducción.	Si le téléchargement est actif, RustTorrent prépare le début du fichier suivant pendant les dernières secondes de lecture.
+Inicio del siguiente	Début du fichier suivant
+1 pieza pendiente	1 pièce en attente
+1 pieza verificada	1 pièce vérifiée
+No se pudo leer este archivo de audio o vídeo.	Impossible de lire ce fichier audio ou vidéo.
+Reintentar	Réessayer
+Esperando datos…	En attente de données…
+Reproducción finalizada	Lecture terminée
+Abriendo archivo…	Ouverture du fichier…
+Esperando el primer fotograma…	En attente de la première image…
+Reproducción en pausa	Lecture en pause
+Cerrar aviso	Fermer le message
+Posición de reproducción	Position de lecture
+Pausar (Espacio)	Pause (Espace)
+Volver a reproducir (Espacio)	Relire (Espace)
+Reproducir (Espacio)	Lecture (Espace)
+Retroceder {0} s (←)	Reculer de {0} s (←)
+Avanzar {0} s (→)	Avancer de {0} s (→)
+Activar sonido (M)	Rétablir le son (M)
+Silenciar (M)	Couper le son (M)
+Volumen	Volume
+Volumen {0} %	Volume {0} %
+Velocidad	Vitesse
+Velocidad de reproducción	Vitesse de lecture
+Pistas	Pistes
+Audio	Audio
+Sin pistas de audio	Aucune piste audio
+Subtítulos	Sous-titres
+Desactivados	Désactivés
+Recordar idiomas para este torrent	Mémoriser les langues pour ce torrent
+Usa los idiomas de audio y subtítulos que elijas en los demás archivos de este torrent.	Utiliser vos langues audio et de sous-titres pour les autres fichiers de ce torrent.
+No se pudo cargar la preferencia: {0}	Impossible de charger la préférence : {0}
+Las pistas aún no están disponibles.	Les pistes ne sont pas encore disponibles.
+Añadir desde archivo…	Ajouter depuis un fichier…
+Añadir subtítulos	Ajouter des sous-titres
+Pistas de audio y subtítulos	Pistes audio et sous-titres
+Esperando piezas del torrent	En attente de pièces du torrent
+Esperando información de los pares conectados.	En attente des annonces des pairs connectés.
+Un par anuncia esta pieza.	Un pair propose cette pièce.
+{0} pares anuncian esta pieza.	{0} pairs proposent cette pièce.
+Ver pares	Voir les pairs
+Disponibilidad de la pieza sin confirmar.	La disponibilité de la pièce reste à confirmer.
+Preparando la reserva de lectura.	Remplissage de la mémoire tampon.
+Salto a {0}	Position demandée · {0}
+Volver a {0}	Revenir à {0}
+Descarga en pausa	Téléchargement en pause
+La descarga necesita atención	Le téléchargement nécessite une intervention
+Comprobando las piezas guardadas…	Vérification des pièces sur le disque…
+Reanudar descarga	Reprendre le téléchargement
+Reintentar descarga	Réessayer le téléchargement
+Lectura pendiente en el byte {0} del archivo.	En attente de la lecture à l’octet {0} du fichier.
+La descarga está en cola	Téléchargement en attente
+En cola · {0} de {1}	En attente · {0} sur {1}
+Volverá a la cola «{0}»	« {0} » repassera en attente
+Superficie de vídeo	Surface vidéo
+Estadísticas de reproducción	Statistiques de lecture
+Cerrar estadísticas	Fermer les statistiques
+Ventana de vídeo	Zone vidéo
+Imagen en pantalla	Image affichée
+Fotograma	Image décodée
+Fotogramas recibidos	Images reçues
+PTS del fotograma	PTS de l’image
+Salto pendiente	Déplacement en attente
+No se pudo ir a {0}. Volviendo a {1}.	Impossible d’atteindre {0}. Retour à {1}.
+Posición anterior	Position précédente
+Reserva de lectura	Réserve de lecture
+Lectura pendiente	Lecture en attente
+Archivo actual	Fichier en cours
+Olvidar el progreso	Effacer la progression
+Opciones de {0}	Options pour {0}
+No se pudo olvidar el progreso de este archivo.	Impossible d’effacer la progression de ce fichier.
+No se pudo leer el progreso de reproducción.	Impossible de lire la progression de lecture.
+A continuación	À suivre
+Reproducir a continuación	Lire ensuite
+Restablecer el orden de la lista	Rétablir l’ordre de la liste
+Cancelar la elección de {0}	Annuler le choix de {0}
+Reproducir a continuación · {0}	Lire ensuite · {0}
+Subtítulos del torrent…	Sous-titres du torrent…
+Abriendo…	Ouverture…
+Subtítulos del torrent	Sous-titres du torrent
+Buscar subtítulos	Rechercher des sous-titres
+Para este archivo	Pour ce fichier
+Listo	Prêt
+Incompleto	Incomplet
+Comprobando…	Vérification…
+En espera	En attente
+En uso	Utilisé
+Cancelar espera	Annuler l’attente
+Incluir y usar	Inclure et utiliser
+No hay subtítulos que coincidan.	Aucun sous-titre correspondant.
+En cola · puesto {0}	En file d’attente · position {0}
+{0} de {1} bytes verificados	{0} octets vérifiés sur {1}
+Pendiente de verificación	En attente de vérification
+El subtítulo del disco ya no coincide con el torrent.	Le sous-titre sur le disque ne correspond plus au torrent.
+El subtítulo aún no está completamente verificado.	La vérification du sous-titre est encore en cours.
+El archivo seleccionado no es un subtítulo compatible.	Le format du fichier de sous-titres sélectionné n’est pas pris en charge.
+El subtítulo supera el límite de 16 MiB.	Le sous-titre dépasse la limite de 16 Mio.
+El archivo tiene enlaces adicionales.	Le fichier possède d’autres liens physiques.
+La reproducción ha cambiado.	La lecture a changé.
+No se pudo activar la pista de subtítulos del torrent.	Impossible d’activer la piste de sous-titres du torrent.
+El archivo de subtítulos ya no está disponible.	Le fichier de sous-titres n’est plus disponible.
+El archivo de subtítulos está omitido en la descarga.	Ce fichier de sous-titres est exclu du téléchargement.
+Se interrumpió la preparación de los subtítulos.	La préparation des sous-titres a été interrompue.
+No se pudo consultar la descarga de subtítulos.	Impossible de vérifier le téléchargement des sous-titres.
+La transferencia se detuvo antes de completar el subtítulo.	Le transfert s’est arrêté avant la fin du téléchargement du sous-titre.
+Tiempo y capítulos	Temps et chapitres
+Escenas guardadas	Scènes enregistrées
+Guardar escena…	Enregistrer la scène…
+Ver archivo en la biblioteca	Afficher le fichier dans la bibliothèque
+Guardar escena	Enregistrer la scène
+Escena guardada	Scène enregistrée
+Nombre de la escena	Nom de la scène
+Nombre opcional	Nom facultatif
+Aún no has guardado escenas en este archivo.	Vous n’avez encore enregistré aucune scène pour ce fichier.
+Renombrar escena	Renommer la scène
+Eliminar escena	Supprimer la scène
+¿Eliminar esta escena?	Supprimer cette scène ?
+Ir a {0} · {1}	Aller à {0} · {1}
+Ir a {0}	Aller à {0}
+No se pudieron cargar las escenas.	Impossible de charger les scènes.
+No se pudo guardar el cambio.	Impossible d’enregistrer la modification.
+Eliminar	Supprimer
+No se pudieron leer las escenas guardadas de esta transferencia.	Impossible de lire les scènes enregistrées pour ce transfert.
+No se pudieron guardar los cambios en las escenas.	Impossible d’enregistrer les modifications des scènes.
+No se pudieron borrar las escenas de la transferencia retirada.	Impossible d’effacer les scènes du transfert retiré.
+La escena ha cambiado. Vuelve a abrirla para editarla.	La scène a changé. Rouvrez-la pour la modifier.
+El nombre de la escena debe ocupar una línea de hasta 96 caracteres.	Le nom de la scène doit tenir sur une ligne de 96 caractères au maximum.
+El tiempo de la escena no es válido.	Le repère temporel de la scène est invalide.
+El archivo seleccionado ya no está en la transferencia.	Le fichier sélectionné ne figure plus dans le transfert.
+Ya hay una escena en ese momento. Ábrela para cambiar el nombre.	Il existe déjà une scène à cet instant. Ouvrez-la pour la renommer.
+Última recuperación	Dernière reprise
+Reserva liberada	Réserve libérée
+{0} de {1} B	{0} sur {1} o
+{0} B · objetivo {1} B	{0} o · cible {1} o
+Espera de la reserva	Attente de la réserve
+Motivo	Motif
+Reserva completa	Tampon rempli
+Límite de espera	Délai atteint
+Fin del rango de lectura	Fin de la plage demandée
+Primer fotograma	Première image
+Esperando · {0} s	En attente · {0} s
+Sin fotograma	Aucune image reçue
+Primera solicitud de datos a los {0} ms.	Première demande de données à {0} ms.
+El lector aún no ha solicitado datos.	Le lecteur n’a pas encore demandé de données.
+Revisa el destino y los archivos seleccionados.	Vérifiez la destination et les fichiers sélectionnés.
+Hay un reintento programado para cuando haya espacio.	RustTorrent réessaiera dès que de l’espace sera disponible.
+Libera espacio en la unidad de descarga.	Libérez de l’espace sur le disque de téléchargement.
+Amplía la cuota o libera espacio en la carpeta de descarga.	Augmentez le quota ou libérez de l’espace dans le dossier de téléchargement.
+Comprueba que la unidad de descarga esté conectada.	Vérifiez que le disque de téléchargement est connecté.

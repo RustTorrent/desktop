@@ -1,0 +1,38 @@
+name: Windows desktop
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Build and test transfers
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build the native Windows client
+        run: cargo build --locked --release -p rusttorrent
+
+      - name: Test transfer selection, column layout and menu shortcuts
+        run: >-
+          cargo test --locked --release -p rusttorrent --bin rusttorrent --
+          library_ui::transfer_selection::tests::
+          library_ui::transfer_columns::tests::
+          library_ui::transfer_menu::tests::keyboard::opening_the_folder_is_a_fresh_shortcut_on_the_focused_row
+          library_ui::transfer_menu::tests::keyboard::a_single_transfer_can_outgrow_the_remembered_group_menu_width

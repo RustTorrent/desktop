@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>RustTorrent</title>
+  <rect x="1" y="1" width="62" height="62" rx="12" fill="#D34516"/>
+  <g transform="translate(6.4 5.6) scale(.8)" fill="#F7F6F2">
+    <path d="M4 19 15 8h23c13 0 21 8 21 19 0 8-4 14-11 17l12 13H44L29 37h9c6 0 10-4 10-10s-4-8-10-8Z"/>
+    <path d="M5 36 16 25h21l-8 9H19v12L5 58Z"/>
+  </g>
+</svg>

@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="RustTorrentWizard" Directory="INSTALLDIR">
+      <Component Id="RustTorrentOpenWith" Guid="81E9431D-BFB1-5EB0-8BBB-98CA22FE5CB2">
+        <!-- OpenWithProgids adds a candidate and preserves the user's default. -->
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Torrent" Type="string" Value="Archivo BitTorrent" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Torrent\Application" Name="ApplicationName" Type="string" Value="RustTorrent" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Torrent\DefaultIcon" Type="string" Value="&quot;[INSTALLDIR]rusttorrent.exe&quot;,0" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Torrent\shell\open\command" Type="string" Value="&quot;[INSTALLDIR]rusttorrent.exe&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.torrent\OpenWithProgids" Name="RustTorrent.Torrent" Type="string" Value="" />
+      </Component>
+      <Component Id="RustTorrentAssociations" Guid="9D1BF0D0-D70C-4ABE-B552-4719D3F4534E">
+        <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="RustTorrent"
+                       Type="string" Value="Software\RustTorrent\Desktop\Capabilities" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\Capabilities" Name="ApplicationName" Type="string" Value="RustTorrent" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\Capabilities" Name="ApplicationDescription" Type="string" Value="Cliente BitTorrent de escritorio" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\Capabilities\FileAssociations" Name=".torrent" Type="string" Value="RustTorrent.Torrent" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\Capabilities\URLAssociations" Name="magnet" Type="string" Value="RustTorrent.Magnet" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Magnet" Type="string" Value="URL:Magnet" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Magnet" Name="URL Protocol" Type="string" Value="" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Magnet\DefaultIcon" Type="string" Value="&quot;[INSTALLDIR]rusttorrent.exe&quot;,0" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\RustTorrent.Magnet\shell\open\command" Type="string" Value="&quot;[INSTALLDIR]rusttorrent.exe&quot; --magnet &quot;%1&quot;" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Tauri permits a rebuild with the same version to replace the first MSI.
+         Distinguish that case in the UI without changing its removal rules. -->
+    <Upgrade Id="0e057fe4-899b-50ad-90f5-accdee7d721d">
+      <UpgradeVersion Maximum="!(bind.property.ProductVersion)" IncludeMaximum="no" OnlyDetect="yes" Property="RT_OLDER_VERSION" />
+    </Upgrade>
+
+    <Property Id="RtInstallVerb" Value="&amp;Instalar" />
+    <Property Id="RtSetupTitle" Value="Instalar RustTorrent" />
+    <Property Id="RtSummary" Value="Instala RustTorrent para tu cuenta de Windows." />
+    <Property Id="RtFinishTitle" Value="RustTorrent instalado" />
+    <Property Id="RtFinishDetail" Value="Puedes abrir un archivo .torrent o pegar un enlace magnet para empezar." />
+
+    <SetProperty Id="RtSummary" Action="DescribeMachineEdition" Value="Tu cuenta usará esta copia. La instalación compartida seguirá disponible para las demás cuentas." After="AppSearch" Sequence="ui">RT_MACHINE_EDITION AND NOT WIX_UPGRADE_DETECTED</SetProperty>
+    <SetProperty Id="RtInstallVerb" Value="&amp;Actualizar" After="FindRelatedProducts" Sequence="ui">RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtSetupTitle" Value="Actualizar RustTorrent" After="FindRelatedProducts" Sequence="ui">RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtSummary" Value="Actualiza la aplicación y conserva tu biblioteca de torrents." After="FindRelatedProducts" Sequence="ui">RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtInstallVerb" Action="RtReinstallVerb" Value="&amp;Reinstalar" After="FindRelatedProducts" Sequence="ui">WIX_UPGRADE_DETECTED AND NOT RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtSetupTitle" Action="RtReinstallTitle" Value="Reinstalar RustTorrent" After="FindRelatedProducts" Sequence="ui">WIX_UPGRADE_DETECTED AND NOT RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtSummary" Action="RtReinstallSummary" Value="Esta versión ya está instalada. Puedes volver a instalar los archivos del programa." After="FindRelatedProducts" Sequence="ui">WIX_UPGRADE_DETECTED AND NOT RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtFinishTitle" Action="RtUpdatedTitle" Value="RustTorrent actualizado" After="ExecuteAction" Sequence="ui">RT_OLDER_VERSION OR PATCH</SetProperty>
+    <SetProperty Id="RtFinishDetail" Action="RtUpdatedDetail" Value="La nueva versión está lista para abrir tu biblioteca." After="ExecuteAction" Sequence="ui">RT_OLDER_VERSION OR PATCH</SetProperty>
+    <SetProperty Id="RtFinishTitle" Action="RtReinstalledTitle" Value="RustTorrent reinstalado" After="ExecuteAction" Sequence="ui">WIX_UPGRADE_DETECTED AND NOT RT_OLDER_VERSION</SetProperty>
+    <SetProperty Id="RtFinishTitle" Action="RtRemovedTitle" Value="RustTorrent desinstalado" After="ExecuteAction" Sequence="ui">WixUI_InstallMode = "Remove" OR REMOVE = "ALL"</SetProperty>
+    <SetProperty Id="RtFinishDetail" Action="RtRemovedDetail" Value="Tus archivos descargados siguen en su carpeta." After="ExecuteAction" Sequence="ui">WixUI_InstallMode = "Remove" OR REMOVE = "ALL"</SetProperty>
+    <SetProperty Id="RtFinishTitle" Action="RtRepairedTitle" Value="RustTorrent reparado" After="ExecuteAction" Sequence="ui">WixUI_InstallMode = "Repair"</SetProperty>
+    <SetProperty Id="RtFinishDetail" Action="RtRepairedDetail" Value="Windows ha restaurado los archivos del programa." After="ExecuteAction" Sequence="ui">WixUI_InstallMode = "Repair"</SetProperty>
+    <SetProperty Id="RtLaunchAfterSetup" Value="[WIXUI_EXITDIALOGOPTIONALCHECKBOX]" After="ExecuteAction" Sequence="ui">NOT Installed AND NOT AUTOLAUNCHAPP</SetProperty>
+
+    <UI>
+      <TextStyle Id="RtDisplay" FaceName="Segoe UI" Size="16" Bold="yes" Red="38" Green="35" Blue="31" />
+      <TextStyle Id="RtLabel" FaceName="Segoe UI" Size="9" Bold="yes" Red="38" Green="35" Blue="31" />
+      <TextStyle Id="RtBody" FaceName="Segoe UI" Size="9" Red="51" Green="48" Blue="45" />
+      <TextStyle Id="RtVersion" FaceName="Segoe UI" Size="9" Bold="yes" Red="153" Green="52" Blue="22" />
+
+      <Dialog Id="RustTorrentSetup" Width="370" Height="270" Title="[RtSetupTitle]" TrackDiskSpace="yes">
+        <Control Id="Install" Type="PushButton" X="278" Y="242" Width="78" Height="18"
+                 Default="yes" Text="[RtInstallVerb]">
+          <Publish Event="SetTargetPath" Value="INSTALLDIR" Order="1">1</Publish>
+          <Publish Event="DoAction" Value="WixUIValidatePath" Order="2">NOT WIXUI_DONTVALIDATEPATH</Publish>
+          <Publish Event="SpawnDialog" Value="InvalidDirDlg" Order="3">NOT WIXUI_DONTVALIDATEPATH AND NOT WIXUI_INSTALLDIR_VALID = "1"</Publish>
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg" Order="4">OutOfDiskSpace = 1</Publish>
+          <Publish Property="RT_SKIP_STARTUP" Value="1" Order="5">NOT RtStartAtLogon AND (WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID = "1") AND NOT OutOfDiskSpace = 1</Publish>
+          <Publish Event="EndDialog" Value="Return" Order="6">(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID = "1") AND NOT OutOfDiskSpace = 1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="210" Y="242" Width="60" Height="18" Cancel="yes" Text="&amp;Cancelar">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+        <Control Id="Artwork" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="!(loc.WelcomeDlgBitmap)" />
+        <Control Id="Title" Type="Text" X="145" Y="25" Width="212" Height="26" Transparent="yes" NoPrefix="yes" Text="{\RtDisplay}[RtSetupTitle]" />
+        <Control Id="Version" Type="Text" X="146" Y="54" Width="201" Height="15" Transparent="yes" NoPrefix="yes" Text="{\RtVersion}Versión [ProductVersion]" />
+        <Control Id="Summary" Type="Text" X="146" Y="82" Width="209" Height="35" Transparent="yes" NoPrefix="yes" Text="{\RtBody}[RtSummary]" />
+        <Control Id="FolderLabel" Type="Text" X="146" Y="132" Width="204" Height="16" Transparent="yes" NoPrefix="yes" Text="{\RtLabel}Carpeta del programa" />
+        <Control Id="Folder" Type="PathEdit" X="146" Y="151" Width="207" Height="18" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+        <Control Id="Browse" Type="PushButton" X="146" Y="176" Width="81" Height="18" Text="Cam&amp;biar carpeta…">
+          <Publish Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1">1</Publish>
+          <Publish Event="SpawnDialog" Value="BrowseDlg" Order="2">1</Publish>
+        </Control>
+        <Control Id="StartAtLogon" Type="CheckBox" X="146" Y="202" Width="210" Height="24"
+                 Property="RtStartAtLogon" CheckBoxValue="1" Text="Iniciar con Windows y continuar en la bandeja al cerrar la ventana">
+          <Condition Action="hide">WIX_UPGRADE_DETECTED OR RT_REGISTERED_STARTUP OR RT_SKIP_STARTUP</Condition>
+        </Control>
+        <Control Id="FooterRule" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+
+      <Dialog Id="RustTorrentProgress" Width="370" Height="270" Title="[ProductName]" Modeless="yes">
+        <Control Id="Cancel" Type="PushButton" X="278" Y="242" Width="78" Height="18" Cancel="yes" Text="&amp;Cancelar">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.ProgressDlgBannerBitmap)" />
+        <Control Id="Header" Type="Text" X="20" Y="13" Width="230" Height="19" Transparent="yes" NoPrefix="yes" Text="{\RtLabel}[ProductName]   [ProductVersion]" />
+        <Control Id="BannerRule" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Installing" Type="Text" X="20" Y="78" Width="327" Height="22" Hidden="yes" Text="{\RtLabel}Instalando RustTorrent">
+          <Condition Action="show">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT PATCH</Condition>
+        </Control>
+        <Control Id="Updating" Type="Text" X="20" Y="78" Width="327" Height="22" Hidden="yes" Text="{\RtLabel}Actualizando RustTorrent">
+          <Condition Action="show">RT_OLDER_VERSION OR PATCH</Condition>
+        </Control>
+        <Control Id="Reinstalling" Type="Text" X="20" Y="78" Width="327" Height="22" Hidden="yes" Text="{\RtLabel}Reinstalando RustTorrent">
+          <Condition Action="show">WIX_UPGRADE_DETECTED AND NOT RT_OLDER_VERSION</Condition>
+        </Control>
+        <Control Id="Repairing" Type="Text" X="20" Y="78" Width="327" Height="22" Hidden="yes" Text="{\RtLabel}Reparando RustTorrent">
+          <Condition Action="show">WixUI_InstallMode = "Repair"</Condition>
+        </Control>
+        <Control Id="Removing" Type="Text" X="20" Y="78" Width="327" Height="22" Hidden="yes" Text="{\RtLabel}Desinstalando RustTorrent">
+          <Condition Action="show">WixUI_InstallMode = "Remove" OR REMOVE = "ALL"</Condition>
+        </Control>
+        <Control Id="Progress" Type="ProgressBar" X="20" Y="106" Width="330" Height="11" ProgressBlocks="no">
+          <Subscribe Event="SetProgress" Attribute="Progress" />
+        </Control>
+        <Control Id="Action" Type="Text" X="20" Y="125" Width="330" Height="30" NoPrefix="yes">
+          <Subscribe Event="ActionText" Attribute="Text" />
+        </Control>
+        <Control Id="FooterRule" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+
+      <Dialog Id="RustTorrentFinish" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Finish" Type="PushButton" X="278" Y="242" Width="78" Height="18" Default="yes" Cancel="yes" Text="&amp;Cerrar">
+          <Publish Event="DoAction" Value="LaunchApplication" Order="1">RtLaunchAfterSetup = 1 AND NOT Installed AND NOT AUTOLAUNCHAPP</Publish>
+          <Publish Event="EndDialog" Value="Return" Order="2">1</Publish>
+        </Control>
+        <Control Id="Artwork" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="!(loc.ExitDialogBitmap)" />
+        <Control Id="Title" Type="Text" X="145" Y="29" Width="211" Height="56" Transparent="yes" NoPrefix="yes" Text="{\RtDisplay}[RtFinishTitle]" />
+        <Control Id="Detail" Type="Text" X="146" Y="91" Width="209" Height="62" Transparent="yes" NoPrefix="yes" Text="{\RtBody}[RtFinishDetail]" />
+        <Control Id="Launch" Type="CheckBox" X="15" Y="242" Width="195" Height="18" Hidden="yes"
+                 Property="RtLaunchAfterSetup" CheckBoxValue="1" Text="[WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT]">
+          <Condition Action="show">WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT AND NOT Installed AND NOT AUTOLAUNCHAPP</Condition>
+        </Control>
+        <Control Id="FooterRule" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+
+      <InstallUISequence>
+        <!-- After MigrateFeatureStates (1200), before ExecuteAction (1300).
+             Patches and maintenance retain their own WiX dialogs. -->
+        <Show Dialog="RustTorrentSetup" Sequence="1250">NOT Installed AND NOT PATCH</Show>
+        <Show Dialog="WelcomeDlg" Sequence="1251">Installed AND PATCH</Show>
+        <!-- These WiX dialogs are still referenced by Tauri and WixUI_InstallDir. -->
+        <Show Dialog="ExitDialog" Sequence="1248">0</Show>
+        <Show Dialog="ProgressDlg" Sequence="1297">0</Show>
+        <Show Dialog="RustTorrentProgress" Sequence="1299" />
+        <Show Dialog="RustTorrentFinish" OnExit="success" />
+      </InstallUISequence>
+    </UI>
+  </Fragment>
+</Wix>

@@ -1,0 +1,43 @@
+Abrir un torrent	Ouvrir un torrent
+Elige un archivo .torrent o arrástralo a la ventana. Podrás revisar su contenido y la carpeta de destino antes de empezar.	Choisissez un fichier .torrent ou déposez-le dans la fenêtre. Vous pourrez vérifier son contenu et sa destination avant de commencer.
+Añadir desde un enlace	Ajouter depuis un lien
+Pega un enlace magnet y pulsa «Ver archivos». Cuando lleguen los metadatos podrás elegir qué descargar.	Collez un lien magnet et cliquez sur « Voir les fichiers ». Une fois les métadonnées reçues, vous pourrez choisir les fichiers à télécharger.
+Organizar transferencias	Organiser les transferts
+Filtra las transferencias por estado o por categoría. Abre el menú de una transferencia para asignarle una categoría.	Filtrez les transferts par état ou par catégorie. Ouvrez le menu d’un transfert pour lui attribuer une catégorie.
+Seguir una transferencia	Suivre un transfert
+Selecciona una fila para ver sus archivos y pares. Para pausar o reanudar varias transferencias, usa Ctrl+clic para elegirlas una a una o Mayús+clic para seleccionar un intervalo.	Sélectionnez une ligne pour voir ses fichiers et ses pairs. Pour suspendre ou reprendre plusieurs transferts, utilisez Ctrl+clic pour choisir des lignes ou Maj+clic pour sélectionner une série.
+Explorar el contenido	Explorer le contenu
+Pulsa una carpeta para entrar. La ruta superior te permite volver. En Pares y Trackers puedes consultar de dónde llegan los datos.	Cliquez sur un dossier pour l’ouvrir. Le chemin en haut permet de revenir en arrière. Les onglets Pairs et Trackers indiquent d’où viennent les données.
+Elegir qué descargar	Choisir les fichiers à télécharger
+Marca archivos sueltos o una carpeta entera. Un guion indica una selección parcial. Guarda los cambios cuando termines.	Cochez des fichiers ou un dossier entier. Un tiret indique une sélection partielle. Enregistrez vos changements une fois terminé.
+Reproducir aquí	Lire ici
+Pulsa el triángulo junto al archivo para abrir el reproductor. Puede empezar en cuanto estén disponibles las piezas que necesita.	Cliquez sur le triangle à côté d’un fichier pour ouvrir le lecteur. La lecture peut commencer dès que les morceaux nécessaires sont disponibles.
+Idioma y apariencia	Langue et apparence
+Abre Ajustes con Ctrl+, y busca por nombre la opción que necesitas. Puedes probar un tema y pulsar Cancelar para volver al anterior.	Ouvrez les réglages avec Ctrl+, et recherchez une option par son nom. Essayez un thème et choisissez Annuler pour revenir au précédent.
+Controlar la reproducción	Contrôler la lecture
+Pulsa Espacio para pausar o continuar. Con ← y → saltas {0} segundos. En el vídeo o en la barra, mantén Mayús para ajustar de segundo en segundo.	Espace met en pause ou reprend la lecture. Les flèches ← et → font un saut de {0} secondes. Sur l’image ou la barre de lecture, maintenez Maj pour avancer ou reculer d’une seconde.
+Buscar un momento	Se déplacer dans la vidéo
+Arrastra la barra y suelta para saltar. Esc cancela el arrastre. Ctrl+G abre los tiempos y capítulos. Usa Ctrl+RePág o Ctrl+AvPág para saltar de capítulo.	Faites glisser le curseur et relâchez pour aller à cet instant. Échap annule le déplacement. Ctrl+G ouvre la saisie du temps et les chapitres. Ctrl+Page préc. et Ctrl+Page suiv. permettent de sauter d’un chapitre à l’autre.
+Audio y subtítulos	Audio et sous-titres
+Elige el audio y los subtítulos, o añade subtítulos desde tu equipo. En Sincronización puedes adelantar o retrasar cada pista.	Choisissez l’audio et les sous-titres ou ajoutez un fichier de sous-titres. Dans Synchronisation, vous pouvez avancer ou retarder chaque piste.
+Elegir el encuadre	Choisir le cadrage
+Puedes ver el fotograma entero o llenar la ventana recortando los bordes. Pulsa F para alternar la pantalla completa.	Affichez l’image entière ou recadrez ses bords pour remplir la fenêtre. Appuyez sur F pour basculer en plein écran.
+Continuar con otro archivo	Lire un autre fichier
+Con ocho archivos o más, busca con Ctrl+F. Recorre la lista con ↓/↑ y pulsa Intro para reproducir. «Reproducir el siguiente» encadena los archivos.	À partir de huit fichiers, cherchez avec Ctrl+F. Parcourez la liste avec ↓/↑ et validez avec Entrée. « Lire le fichier suivant » enchaîne les fichiers.
+Guía rápida (F1)	Visite guidée (F1)
+Paso {0} de {1}	Étape {0} sur {1}
+Cerrar guía	Fermer le guide
+Ver el vídeo junto a la biblioteca	Regarder la vidéo à côté de la bibliothèque
+Separa el reproductor para gestionar las descargas mientras ves el vídeo. Puedes fijar su ventana encima o volver a acoplarla en el mismo punto.	Détachez le lecteur pour gérer vos téléchargements tout en regardant la vidéo. Vous pouvez garder sa fenêtre au premier plan ou la rattacher sans perdre votre position.
+Reproducir en el televisor	Lire sur le téléviseur
+Abre Enviar a TV para elegir un receptor de tu red. Elige Este equipo para volver al reproductor local.	Ouvrez « Diffuser sur un téléviseur » pour choisir un récepteur de votre réseau. Choisissez « Cet ordinateur » pour reprendre la lecture locale.
+Atrás	Retour
+Probar ahora	Essayer
+Terminar	Terminer
+Siguiente	Suivant
+Ver qué partes ya tienes	Voir les parties déjà disponibles
+Abre Piezas y elige un archivo. Cada tramo muestra cuántas piezas ha verificado RustTorrent en tu equipo.	Ouvrez Pièces et choisissez un fichier. Chaque groupe indique combien de pièces RustTorrent a vérifiées sur votre appareil.
+Elegir el turno de descarga	Choisir l’ordre des téléchargements
+Pulsa «Puesto» para ordenar la lista. Desde el menú de una transferencia puedes cambiar su turno o elegir «Descargar ahora» para darle una plaza.	Cliquez sur « Rang » pour trier la liste. Dans le menu d’un transfert, changez son rang ou choisissez « Télécharger maintenant » pour lui attribuer une place active.
+Elegir qué archivo va primero	Choisir le fichier à télécharger en premier
+Selecciona archivos o carpetas con Ctrl+clic. Usa Mayús+clic para marcar un intervalo. Abre «Prioridad» y elige qué piezas se descargarán primero.	Sélectionnez plusieurs fichiers ou dossiers avec Ctrl+clic. Utilisez Maj+clic pour sélectionner une série de lignes. Ouvrez « Priorité » pour choisir les pièces à télécharger en premier.
