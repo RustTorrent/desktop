@@ -712,7 +712,15 @@ Consultando versiones…	Recherche des mises à jour…
 Descargando y verificando la actualización…	Téléchargement et vérification de la mise à jour…
 La actualización está lista para instalar.	La mise à jour est prête à être installée.
 Paquete verificado. Vuelve a consultar el canal para confirmar la versión.	Paquet vérifié. Consultez à nouveau le canal de mise à jour pour confirmer la version.
-Paquete verificado. La instalación automática espera a que cierres el reproductor.	Paquet vérifié. L’installation automatique attend la fermeture du lecteur.
+Guarda o descarta los cambios de Ajustes antes de instalar.	Enregistrez ou annulez vos modifications dans les paramètres avant l’installation.
+Cierra los demás diálogos antes de instalar.	Fermez les autres boîtes de dialogue avant l’installation.
+Cierra el reproductor antes de instalar.	Fermez le lecteur avant l’installation.
+Revisa las transferencias pendientes de añadir antes de instalar.	Examinez les ajouts en attente avant l’installation.
+Espera a que termine la operación en curso antes de instalar.	Attendez la fin de l’opération en cours avant l’installation.
+No se pudo descargar la actualización. Comprueba la conexión y vuelve a intentarlo.	Échec du téléchargement de la mise à jour. Vérifiez votre connexion et réessayez.
+La descarga se interrumpió. RustTorrent volverá a consultar la versión automáticamente.	Téléchargement interrompu. RustTorrent vérifiera de nouveau la version automatiquement.
+No se pudo verificar el instalador. Vuelve a buscar actualizaciones.	Impossible de vérifier le programme d’installation. Relancez la recherche de mises à jour.
+No se pudo preparar la actualización.	Impossible de préparer la mise à jour.
 Paquete verificado. La instalación automática espera a que las transferencias estén en pausa.	Paquet vérifié. L’installation automatique attend que tous les transferts soient en pause.
 Paquete verificado. Cierra los diálogos para que se instale cuando la biblioteca esté inactiva.	Paquet vérifié. Fermez les boîtes de dialogue pour permettre l’installation lorsque la bibliothèque est inactive.
 No hay un canal de actualización configurado.	Aucun canal de mise à jour n’est configuré.

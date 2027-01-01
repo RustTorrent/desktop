@@ -48,12 +48,15 @@ fn official_windows_release() -> bool {
         && option_env!("RUSTTORRENT_UPDATE_KEY").is_none()
 }
 
+fn isolated_environment(present: impl Fn(&str) -> bool) -> bool {
+    ["RUSTTORRENT_DATA_DIR", "RUSTTORRENT_DISABLE_USAGE", "RUSTTORRENT_QA", "CI"]
+        .into_iter().any(present)
+}
+
 pub(crate) fn origin() -> Option<&'static Url> {
     static ORIGIN: LazyLock<Option<Url>> = LazyLock::new(|| {
         // No probe or activity request from test binaries, automation or isolated profiles.
-        let isolated = cfg!(test) || [
-            "RUSTTORRENT_DATA_DIR", "RUSTTORRENT_DISABLE_USAGE", "RUSTTORRENT_QA", "CI",
-        ].iter().any(|name| std::env::var_os(name).is_some());
+        let isolated = cfg!(test) || isolated_environment(|name| std::env::var_os(name).is_some());
         configured_origin(option_env!("RUSTTORRENT_USAGE_ORIGIN"), official_windows_release(), isolated)
     });
     ORIGIN.as_ref()
@@ -72,18 +75,45 @@ struct ProfileDefault {
 }
 
 #[cfg(any(windows, test))]
-fn initialize_default(dir: &Path) -> anyhow::Result<()> {
+fn initialize_default(dir: &Path, enabled: bool) -> anyhow::Result<()> {
     // Never replace an existing choice. A missing or incomplete record is off.
     let file = fs::File::create_new(dir.join(CONSENT))?;
-    serde_json::to_writer(&file, &ProfileDefault { default_for: WINDOWS_ORIGIN.to_owned() })?;
+    let initial = enabled.then(|| ProfileDefault { default_for: WINDOWS_ORIGIN.to_owned() });
+    serde_json::to_writer(&file, &initial)?;
     Ok(())
+}
+
+#[cfg(windows)]
+const INSTALL_KEY: &str = r"Software\RustTorrent\Desktop\UserInstall";
+#[cfg(windows)]
+const INITIAL_USAGE: &str = "InitialUsage";
+
+#[cfg(windows)]
+fn installer_choice(value: io::Result<winreg::RegValue>) -> bool {
+    match value {
+        // Installers through 0.200.0 had no usage setting.
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+        // Require the exact, terminated REG_SZ. Reject expandable strings,
+        // truncated values, trailing bytes and everything except "enabled".
+        Ok(raw) => raw.vtype == winreg::enums::REG_SZ
+            && raw.bytes.iter().copied().eq("enabled\0".encode_utf16().flat_map(u16::to_le_bytes)),
+    }
+}
+
+#[cfg(windows)]
+fn initialize_from_installer(dir: &Path, user: &winreg::RegKey) -> anyhow::Result<()> {
+    let value = user.open_subkey_with_flags(INSTALL_KEY, winreg::enums::KEY_QUERY_VALUE)
+        .and_then(|key| key.get_raw_value(INITIAL_USAGE));
+    initialize_default(dir, installer_choice(value))
 }
 
 #[cfg(windows)]
 pub(crate) fn initialize_new_profile(dir: &Path) {
     if enabled_for_new_profiles() {
-        // Optional reporting must never prevent opening a download.
-        let _ = initialize_default(dir);
+        // Only the owner of a fresh profile reads the installer preference.
+        // Later launches and Diagnostics always use the saved profile choice.
+        let user = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let _ = initialize_from_installer(dir, &user);
     }
 }
 

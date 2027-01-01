@@ -15,7 +15,7 @@
 
   <String Id="RtInstallVerb">&amp;Instalar</String>
   <String Id="RtSetupTitle">Instalar RustTorrent</String>
-  <String Id="RtSummary">Instala RustTorrent para tu cuenta de Windows.</String>
+  <String Id="RtSummary">RustTorrent se instalará para tu cuenta de Windows. Revisa la carpeta y las opciones.</String>
   <String Id="RtMachineSummary">Tu cuenta usará esta copia. Las demás podrán seguir usando la versión compartida.</String>
 
   <String Id="RtUpdateVerb">&amp;Actualizar</String>
@@ -31,7 +31,12 @@
   <String Id="RtBrowse">Cam&amp;biar…</String>
   <String Id="BrowseDlgTitle">{\RtLabel}Elegir carpeta</String>
   <String Id="BrowseDlgDescription">Selecciona dónde instalar RustTorrent.</String>
-  <String Id="RtStartup">Iniciar con Windows y continuar en la bandeja al cerrar la ventana</String>
+  <String Id="RtStartup">Iniciar RustTorrent con Windows</String>
+  <String Id="RtStartupHelp">Al cerrar la ventana, RustTorrent sigue activo en la bandeja del sistema.</String>
+  <String Id="RtShareUsage">Compartir estadísticas de uso</String>
+  <String Id="RtShareUsageHelp">Guardamos los totales de inicios y periodos de actividad sin registrar identificadores.</String>
+  <String Id="RtExistingTitle">Idioma de la aplicación</String>
+  <String Id="RtExistingDetail">Para cambiar el idioma de RustTorrent, abre Ajustes y elige Apariencia.</String>
   <String Id="RtCancel">&amp;Cancelar</String>
 
   <String Id="RtInstalling">Instalando RustTorrent</String>

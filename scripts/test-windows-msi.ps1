@@ -196,12 +196,15 @@ function Assert-StartupPolicy($database, [int]$installFiles) {
     # Publish the opt-out only on a successful confirmation, before leaving the dialog.
     $view = $database.OpenView('SELECT `Event`, `Argument`, `Condition`, `Ordering` FROM `ControlEvent` WHERE `Dialog_` = ''RustTorrentSetup'' AND `Control_` = ''Install''')
     [void]$view.Execute()
-    $skip = $finish = $disk = $null
+    $usage = $skip = $finish = $disk = $null
     try {
         while ($row = $view.Fetch()) {
             if ($row.StringData(1) -ceq '[RT_SKIP_STARTUP]') {
                 Require (!$skip -and $row.StringData(2) -eq '1') 'The Install button must publish exactly one startup opt-out.'
                 $skip = $row
+            } elseif ($row.StringData(1) -ceq '[RT_SKIP_USAGE]') {
+                Require (!$usage -and $row.StringData(2) -eq '1') 'Only one opt-out can be submitted for usage reporting.'
+                $usage = $row
             } elseif ($row.StringData(1) -ceq 'SpawnDialog' -and $row.StringData(2) -ceq 'OutOfDiskDlg') {
                 Require (!$disk -and $row.StringData(3) -ceq 'OutOfDiskSpace = 1') 'Setup must explain insufficient space.'
                 $disk = $row
@@ -213,6 +216,10 @@ function Assert-StartupPolicy($database, [int]$installFiles) {
         Require ($skip -and $finish -and $skip.IntegerData(4) -gt 0 -and $skip.IntegerData(4) -lt $finish.IntegerData(4)) 'Setup must apply the startup opt-out before confirmation.'
         $gate = $finish.StringData(3).Trim() -replace '\s+', ' '
         Require ($disk -and $disk.IntegerData(4) -lt $skip.IntegerData(4)) 'Check disk space before applying the startup preference.'
+        if ($newVersion -ge [version]'0.201.0') {
+            Require ($usage -and $usage.IntegerData(4) -gt $disk.IntegerData(4) -and $usage.IntegerData(4) -lt $finish.IntegerData(4)) 'Apply the usage choice only after validating setup.'
+            Require (($usage.StringData(3).Trim() -replace '\s+', ' ') -ceq "NOT RtShareUsage AND $gate") 'The usage choice must be independent of startup.'
+        }
         Assert-MsiTerms $gate AND @('(WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID = "1")','NOT OutOfDiskSpace = 1') 'setup confirmation'
         Require ($gate -and ($skip.StringData(3).Trim() -replace '\s+', ' ') -ceq "NOT RtStartAtLogon AND $gate") 'Unchecking startup must set RT_SKIP_STARTUP on confirmation.'
     } finally { [void]$view.Close() }
@@ -253,6 +260,25 @@ function Assert-StartupPolicy($database, [int]$installFiles) {
         }
     } finally { [void]$view.Close() }
     Require ($guards.Count -eq 0) "Missing startup actions: $($guards.Keys -join ', ')."
+}
+
+function Assert-UsagePolicy($database) {
+    $initial = Read-MsiColumn $database 'SELECT `Value` FROM `Property` WHERE `Property` = ''RtShareUsage'''
+    $checked = Read-MsiColumn $database 'SELECT `Value` FROM `CheckBox` WHERE `Property` = ''RtShareUsage'''
+    $control = Read-MsiColumn $database 'SELECT `Attributes` FROM `Control` WHERE `Dialog_` = ''RustTorrentSetup'' AND `Control` = ''ShareUsage'' AND `Property` = ''RtShareUsage'''
+    Require ($initial -ceq '1' -and $checked -ceq $initial -and ([int]$control -band 3) -eq 3) 'New profiles must see an independent, checked reporting choice.'
+    foreach ($id in 'ShareUsage', 'ShareUsageHelp') {
+        $condition = Read-MsiColumn $database ('SELECT `Condition` FROM `ControlCondition` WHERE `Dialog_` = ''RustTorrentSetup'' AND `Control_` = ''{0}'' AND `Action` = ''Hide''' -f $id)
+        Assert-MsiTerms $condition OR @('WIX_UPGRADE_DETECTED', 'RT_EXISTING_PROFILE', 'RT_SKIP_USAGE') "$id visibility"
+    }
+    $secure = (Read-MsiColumn $database 'SELECT `Value` FROM `Property` WHERE `Property` = ''SecureCustomProperties''') -split ';'
+    Require ($secure -ccontains 'RT_SKIP_USAGE' -and $secure -ccontains 'RT_PREVIOUS_USAGE') 'Missing secure usage properties.'
+    $value = Read-MsiColumn $database 'SELECT `Value` FROM `Registry` WHERE `Root` = 1 AND `Key` = ''Software\RustTorrent\Desktop\UserInstall'' AND `Name` = ''InitialUsage'''
+    Require ($value -ceq '[RtInitialUsage]') 'Initial reporting must be a per-user value.'
+    $default = Read-MsiColumn $database 'SELECT `Value` FROM `Property` WHERE `Property` = ''RtInitialUsage'''
+    $action = Read-MsiColumn $database 'SELECT `Action` FROM `CustomAction` WHERE `Type` = 51 AND `Source` = ''RtInitialUsage'' AND `Target` = ''disabled'''
+    $condition = Read-MsiColumn $database ('SELECT `Condition` FROM `InstallExecuteSequence` WHERE `Action` = ''{0}''' -f $action)
+    Require ($default -ceq 'enabled' -and $condition -ceq 'RT_SKIP_USAGE OR (RT_PREVIOUS_USAGE AND NOT RT_PREVIOUS_USAGE = "enabled")') 'A repair or upgrade must preserve an initial opt-out.'
 }
 
 function Read-InstallLayout($database) {
@@ -441,6 +467,7 @@ if ($usesNativeLayout) {
     $installFiles = [int](Read-MsiColumn $db 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''InstallFiles''')
     Require ($startTransaction -gt 0 -and $startTransaction -lt $removePrevious -and $removePrevious -lt $installFiles) 'The upgrade must remove previous files inside the transaction before installing the media engine.'
     Assert-StartupPolicy $db $installFiles
+    if ($newVersion -ge [version]'0.201.0') { Assert-UsagePolicy $db }
 } else {
     Require ((Read-InstallLayout $db).Files -contains 'rusttorrent.exe') 'Missing rusttorrent.exe.'
 }
@@ -549,7 +576,13 @@ if ($TestAccount) {
     $runSubkey = 'Software\Microsoft\Windows\CurrentVersion\Run'
     function Read-Startup { [Microsoft.Win32.Registry]::GetValue("HKEY_CURRENT_USER\$runSubkey", 'RustTorrent', $null) }
     $trayCommand = '"{0}" --startup-tray' -f $application
+    function Assert-InitialUsage($expected) {
+        if ($newVersion -lt [version]'0.201.0') { return }
+        $value = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\RustTorrent\Desktop\UserInstall', 'InitialUsage', $null)
+        Require ($value -ceq $expected) 'Unexpected initial reporting preference.'
+    }
     Run-Msi '/i' $packagePath 'fresh-default'
+    Assert-InitialUsage 'enabled'
     # If no build hash was supplied, compare later installations and repairs
     # with the executable from the first clean installation of this MSI.
     if (-not $CandidateSha256) {
@@ -558,7 +591,14 @@ if ($TestAccount) {
     Require ((Read-Startup) -eq $trayCommand) 'The default fresh install did not register tray startup.'
     Run-Msi '/x' $newCode 'remove-fresh'
     Require ($null -eq (Read-Startup)) 'Uninstall left the owned startup entry.'
-    Run-Msi '/i' $packagePath 'fresh-opt-out' @('RT_SKIP_STARTUP=1')
+    if ($newVersion -ge [version]'0.201.0') {
+        Run-Msi '/i' $packagePath 'usage-opt-out' @('RT_SKIP_USAGE=1')
+        Assert-InitialUsage 'disabled'
+        Require ((Read-Startup) -eq $trayCommand) 'Usage opt-out changed startup.'
+        Run-Msi '/x' $newCode 'remove-usage-opt-out'
+    }
+    Run-Msi '/i' $packagePath 'fresh-opt-out' @('RT_SKIP_STARTUP=1', 'RT_SKIP_USAGE=1')
+    Assert-InitialUsage 'disabled'
     Require ($null -eq (Read-Startup)) 'The installer ignored the startup opt-out.'
     # Exercise the wizard's repair settings against an actual missing client
     # and codec. Only move files from this runner's freshly installed fixture.
@@ -583,6 +623,7 @@ if ($TestAccount) {
     foreach ($path in $missing.Keys) {
         Require ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $missing[$path]) 'Repair did not restore the original file.'
     }
+    Assert-InitialUsage 'disabled'
     Require ($null -eq (Read-Startup)) 'Repair re-enabled startup.'
     Run-Msi '/x' $newCode 'remove-opt-out'
     # In a version-to-version QA run, make the old installation choose a

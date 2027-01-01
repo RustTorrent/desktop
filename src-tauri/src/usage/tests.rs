@@ -15,6 +15,11 @@ fn windows_release_has_a_fixed_origin_and_tests_never_start_the_reporter() {
     for custom in [None, Some(WINDOWS_ORIGIN), Some("https://other.example.org/")] {
         assert!(configured_origin(custom, true, true).is_none());
     }
+    assert!(!isolated_environment(|_| false));
+    for variable in ["CI", "RUSTTORRENT_QA", "RUSTTORRENT_DISABLE_USAGE", "RUSTTORRENT_DATA_DIR"] {
+        let isolated = isolated_environment(|key| key == variable);
+        assert!(isolated && configured_origin(None, true, isolated).is_none());
+    }
     assert!(origin().is_none());
     assert!(!enabled_for_new_profiles());
 }
@@ -28,7 +33,7 @@ fn a_new_default_never_overwrites_an_opt_out_or_moves_to_another_recipient() -> 
     let enabled = || saved_preference(dir, Some(&official), true);
     // Profiles predating this release do not get a default on a missing file.
     assert!(!enabled());
-    initialize_default(dir)?;
+    initialize_default(dir, true)?;
     assert!(enabled());
     assert!(!saved_preference(dir, Some(&official), false));
     assert!(!saved_preference(dir, Some(&changed), true));
@@ -37,11 +42,11 @@ fn a_new_default_never_overwrites_an_opt_out_or_moves_to_another_recipient() -> 
     assert!(serde_json::from_slice::<String>(&fs::read(&file)?).is_err());
     save_consent_for(dir, false, Some(&official))?;
     assert_eq!(fs::read_to_string(&file)?, "null");
-    assert!(initialize_default(dir).is_err());
+    assert!(initialize_default(dir, true).is_err());
     assert!(!enabled());
     for existing in ["false", "true", "invalid", "", r#"{"default_for":"https://other.example.org/"}"#] {
         fs::write(&file, existing)?;
-        assert!(initialize_default(dir).is_err());
+        assert!(initialize_default(dir, true).is_err());
         assert_eq!(fs::read_to_string(&file)?, existing);
         assert!(!enabled());
     }
@@ -49,6 +54,112 @@ fn a_new_default_never_overwrites_an_opt_out_or_moves_to_another_recipient() -> 
     assert!(enabled());
     assert!(saved_preference(dir, Some(&official), false));
     assert!(!saved_preference(dir, Some(&changed), true));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn setup_only_initializes_a_fresh_profile_and_diagnostics_wins_afterwards() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let hive = winreg::RegKey::load_app_key(root.path().join("usage-test.hiv"), true)?;
+    let official = Url::parse(WINDOWS_ORIGIN)?;
+    let enabled = |path: &Path| saved_preference(path, Some(&official), true);
+    let legacy = tempfile::tempdir()?;
+    initialize_from_installer(legacy.path(), &hive)?;
+    assert!(enabled(legacy.path()));
+    assert!(hive.open_subkey(INSTALL_KEY).is_err());
+    let (key, _) = hive.create_subkey(INSTALL_KEY)?;
+    let missing = tempfile::tempdir()?;
+    initialize_from_installer(missing.path(), &hive)?;
+    assert!(enabled(missing.path()));
+
+    for (choice, expected) in [("disabled", false), ("enabled", true)] {
+        let profile = tempfile::tempdir()?;
+        let dir = profile.path();
+        let path = dir.join(CONSENT);
+        key.set_value(INITIAL_USAGE, &choice)?;
+        initialize_from_installer(dir, &hive)?;
+        assert_eq!(enabled(dir), expected);
+        if expected {
+            assert!(!saved_preference(dir, Some(&official), false));
+        } else {
+            assert_eq!(fs::read(&path)?, b"null");
+        }
+        for saved in [!expected, expected] {
+            save_consent_for(dir, saved, Some(&official))?;
+            let bytes = fs::read(&path)?;
+            key.set_value(INITIAL_USAGE, &if saved { "disabled" } else { "enabled" })?;
+            assert!(initialize_from_installer(dir, &hive).is_err());
+            assert_eq!(fs::read(&path)?, bytes);
+            assert_eq!(enabled(dir), saved);
+            assert_eq!(saved_preference(dir, Some(&official), false), saved);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn invalid_setup_values_and_read_failures_save_an_explicit_opt_out() -> anyhow::Result<()> {
+    use winreg::{RegValue, enums::{REG_BINARY, REG_EXPAND_SZ, REG_SZ}};
+    let root = tempfile::tempdir()?;
+    let hive = winreg::RegKey::load_app_key(root.path().join("invalid-usage.hiv"), true)?;
+    let (key, _) = hive.create_subkey(INSTALL_KEY)?;
+    let official = Url::parse(WINDOWS_ORIGIN)?;
+    let check = || -> anyhow::Result<()> {
+        let profile = tempfile::tempdir()?;
+        initialize_from_installer(profile.path(), &hive)?;
+        assert_eq!(fs::read(profile.path().join(CONSENT))?, b"null");
+        assert!(!saved_preference(profile.path(), Some(&official), true));
+        Ok(())
+    };
+    for value in ["", "1", "ENABLED", "enabled ", "unknown"] {
+        key.set_value(INITIAL_USAGE, &value)?;
+        check()?;
+    }
+    key.set_value(INITIAL_USAGE, &1u32)?;
+    check()?;
+    for (vtype, text) in [
+        (REG_EXPAND_SZ, "enabled\0"), (REG_BINARY, "enabled\0"),
+        (REG_SZ, "enabled"), (REG_SZ, "enabled\0disabled\0"),
+    ] {
+        let bytes = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        key.set_raw_value(INITIAL_USAGE, &RegValue { bytes, vtype })?;
+        check()?;
+    }
+    for error in [io::ErrorKind::PermissionDenied, io::ErrorKind::InvalidData, io::ErrorKind::Other] {
+        let profile = tempfile::tempdir()?;
+        initialize_default(profile.path(), installer_choice(Err(error.into())))?;
+        assert_eq!(fs::read(profile.path().join(CONSENT))?, b"null");
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn disabled_setup_skips_the_probe_and_test_profiles_ignore_setup() -> anyhow::Result<()> {
+    let profile = tempfile::tempdir()?;
+    let dir = profile.path();
+    initialize_new_profile(dir);
+    assert!(!dir.join(CONSENT).exists());
+    assert!(start(dir, &Handle::current()).is_none());
+
+    let root = tempfile::tempdir()?;
+    let hive = winreg::RegKey::load_app_key(root.path().join("disabled-usage.hiv"), true)?;
+    let (key, _) = hive.create_subkey(INSTALL_KEY)?;
+    key.set_value(INITIAL_USAGE, &"disabled")?;
+    initialize_from_installer(dir, &hive)?;
+    let official = Url::parse(WINDOWS_ORIGIN)?;
+    let (sender, receiver) = watch::channel(saved_preference(dir, Some(&official), true));
+    let (local, mut requests) = server().await?;
+    let worker = tokio::spawn(run(dir.to_owned(), local, receiver, Duration::from_millis(10)));
+    assert!(timeout(Duration::from_millis(100), requests.recv()).await.is_err());
+    assert!(!dir.join(LAST_QUARTER).exists());
+    sender.send(true)?;
+    let pending = next(&mut requests, READY).await?;
+    drop(sender);
+    timeout(Duration::from_secs(3), worker).await??;
+    drop(pending);
     Ok(())
 }
 

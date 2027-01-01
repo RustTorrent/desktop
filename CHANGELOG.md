@@ -1,5 +1,19 @@
 # RustTorrent changelog
 
+## 0.201.0 — 2027-01-02
+
+### Windows updates
+
+- Resume an interrupted download in the same session if the server confirms the original file and returns the exact remaining bytes. Verify the complete installer before installation.
+- After repeated network failures, check the channel again after 5 minutes, then 15 minutes, then hourly. Respect cancellations and stop on a signature error or a broken range response.
+- Restrict the official channel to the versioned RustTorrent release on GitHub and its HTTPS download hosts. Keep temporary download URLs out of error messages.
+- Protect unsaved settings, other open editors, playback and pending operations when choosing **Install**. The prepared update remains available while you finish.
+
+### First installation
+
+- Choose **Share usage statistics** separately from **Start RustTorrent with Windows**. Both options are checked by default for new profiles. Clearing the reporting option prevents the first statistics request.
+- Change reporting later in **Settings → Diagnostics**. Existing profiles keep their preference on update.
+
 ## 0.200.0 — 2027-01-02
 
 ### Windows installer

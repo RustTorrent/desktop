@@ -20,8 +20,10 @@ impl Progress {
         (counts & u64::from(u32::MAX), (counts >> 32).checked_sub(1))
     }
 
-    fn begin(&self, total: Option<u64>) {
+    pub(super) fn begin(&self, total: Option<u64>) -> Result<()> {
+        ensure!(total.unwrap_or(0) <= super::LIMIT, "El paquete supera el tamaño permitido.");
         self.counts.store(total.map_or(0, |n| (n + 1) << 32), Ordering::Relaxed);
+        Ok(())
     }
 }
 
@@ -95,12 +97,13 @@ pub(crate) fn check_space(available: Option<u64>, package_bytes: u64, helper_byt
     Ok(())
 }
 
-#[cfg(windows)]
-pub(super) async fn write_windows_body(
+#[cfg(all(windows, test))]
+async fn write_windows_body(
     response: reqwest::Response, file: &mut impl Write, available: impl FnMut() -> Option<u64>, helper_bytes: u64,
     progress: &Progress,
 ) -> Result<()> {
-    write_stream(response, file, available, helper_bytes, |_| {}, progress).await
+    progress.begin(response.content_length())?;
+    write_stream(response, file, available, helper_bytes, |_| {}, progress, &mut StreamSpace::new()).await
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -108,7 +111,8 @@ pub(super) async fn write_body(
     response: reqwest::Response, file: &mut impl Write, mut available: Option<u64>, authenticate: impl FnMut(&[u8]),
     progress: &Progress,
 ) -> Result<()> {
-    write_stream(response, file, || available.take(), 0, authenticate, progress).await
+    progress.begin(response.content_length())?;
+    write_stream(response, file, || available.take(), 0, authenticate, progress, &mut StreamSpace::new()).await
 }
 
 // Other downloads can consume the staging volume while a response is in flight.
@@ -116,13 +120,17 @@ pub(super) async fn write_body(
 const SPACE_INTERVAL: Duration = Duration::from_secs(1);
 const SPACE_BLOCK: usize = 1024 * 1024;
 
-struct StreamSpace {
+pub(super) struct StreamSpace {
     remaining: Option<u64>,
     checked: Instant,
     since_check: usize,
 }
 
 impl StreamSpace {
+    pub(super) fn new() -> Self {
+        Self { remaining: None, checked: Instant::now(), since_check: 0 }
+    }
+
     fn before_write(&mut self, now: Instant, len: usize, read: impl FnOnce() -> Option<u64>) {
         if self.since_check + len > SPACE_BLOCK || now.duration_since(self.checked) >= SPACE_INTERVAL {
             // A failed query must not erase the last known limit. A fresh reading
@@ -135,25 +143,28 @@ impl StreamSpace {
     }
 }
 
-async fn write_stream(
+pub(super) async fn write_stream(
     response: reqwest::Response,
     file: &mut impl Write,
     mut available: impl FnMut() -> Option<u64>,
     helper_bytes: u64,
     mut authenticate: impl FnMut(&[u8]),
     progress: &Progress,
+    space: &mut StreamSpace,
 ) -> Result<()> {
-    let announced = response.content_length();
-    ensure!(announced.unwrap_or(0) <= super::LIMIT, "El paquete supera el tamaño permitido.");
-    progress.begin(announced);
-    let mut space = StreamSpace { remaining: available(), checked: Instant::now(), since_check: 0 };
-    check_space(space.remaining, announced.unwrap_or(0), helper_bytes)?;
+    // On a range response these counts still describe the whole package. The
+    // volume already includes the prefix. Keep its last known budget on query failure.
+    let (mut size, announced) = progress.snapshot();
+    space.remaining = available().or(space.remaining);
+    space.checked = Instant::now();
+    space.since_check = 0;
+    check_space(space.remaining, announced.unwrap_or(0).saturating_sub(size), helper_bytes)?;
     let mut output = CountWrites { file, progress };
-    let mut size = 0;
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk?;
         ensure!(chunk.len() as u64 <= super::LIMIT - size, "El paquete supera el tamaño permitido.");
+        ensure!(size + chunk.len() as u64 <= announced.unwrap_or(super::LIMIT), "Tamaño de instalador no válido.");
         for bytes in chunk.chunks(SPACE_BLOCK) {
             space.before_write(Instant::now(), bytes.len(), &mut available);
             let len = bytes.len() as u64;

@@ -3,6 +3,38 @@ use crate::{engine::Engine, network_settings::NetworkSettings};
 use std::{cell::RefCell, rc::Rc};
 
 #[test]
+fn detached_settings_checks_the_player_manager_and_both_sides_of_the_editor_list_before_installing() {
+    let mut library = LibraryUi::new();
+    library.loaded = true;
+    let mut settings = EditorSlot::default();
+    let mut reason = |manager: &mut LibraryUi, playing, later: &[EditorSlot]| {
+        let mut blocked = None;
+        settings.with_editor(manager, playing, later, |current| {
+            assert!(!current.busy);
+            assert!(current.dialog.is_none()); // The draft is in the drawing callback.
+            blocked = current.install_block(false);
+            assert_eq!(current.install_block(true), Some(InstallBlock::Draft));
+        });
+        assert_eq!(settings.window.install_block, None);
+        blocked
+    };
+    assert_eq!(reason(&mut library, false, &[]), None);
+    assert_eq!(reason(&mut library, true, &[]), Some(InstallBlock::Player));
+    library.busy = true;
+    assert_eq!(reason(&mut library, false, &[]), Some(InstallBlock::Operation));
+    assert!(library.busy);
+    library.busy = false;
+    library.new_magnet(String::new());
+    assert_eq!(reason(&mut library, false, &[]), Some(InstallBlock::Editor));
+    assert!(matches!(library.dialog.take(), Some(Dialog::Magnet { .. })));
+    assert_eq!(reason(&mut library, false, &[EditorSlot::default()]), Some(InstallBlock::Editor));
+    library.native_editors.push(EditorSlot::default());
+    assert_eq!(reason(&mut library, false, &[]), Some(InstallBlock::Editor));
+    library.native_editors.clear();
+    assert_eq!(reason(&mut library, false, &[]), None);
+}
+
+#[test]
 fn move_window_fits_the_list_and_summary_until_the_user_changes_geometry() {
     let summary = vec2(600., 280.);
     let list = vec2(600., 324.);

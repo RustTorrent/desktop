@@ -93,7 +93,7 @@ fn download_progress(ui: &mut Ui, written: u64, total: Option<u64>, focus: bool)
 }
 
 pub(in crate::library_ui::dialogs) fn transfer(
-    ui: &mut Ui, library: &LibraryUi, prefs: &UpdatePrefs, target: Option<&str>,
+    ui: &mut Ui, library: &LibraryUi, prefs: &UpdatePrefs, pending_settings: bool, target: Option<&str>,
 ) -> Option<TransferAction> {
     let preparation = &library.preparation;
     let report = library.update_report.as_ref();
@@ -123,15 +123,16 @@ pub(in crate::library_ui::dialogs) fn transfer(
                 crate::library_ui::notifications::action_error(ui, error);
             }
         }
+        let block = library.install_block(pending_settings);
         if ready {
             let message = if !preparation.confirmed(report) {
                 "Paquete verificado. Vuelve a consultar el canal para confirmar la versión."
+            } else if let Some(reason) = block {
+                reason.message()
             } else if preparation.error.is_some() {
                 "El paquete está verificado. Puedes reintentar la instalación sin descargarlo otra vez."
             } else if !prefs.check || !prefs.install || !preparation.automatic_ready(report) {
                 "La actualización está lista para instalar."
-            } else if library.detached_file.is_some() || library.watch.is_some() {
-                "Paquete verificado. La instalación automática espera a que cierres el reproductor."
             } else if library.rows.iter().any(|row| row.state != "paused") {
                 "Paquete verificado. La instalación automática espera a que las transferencias estén en pausa."
             } else {
@@ -144,9 +145,10 @@ pub(in crate::library_ui::dialogs) fn transfer(
         ui.horizontal_wrapped(|ui| {
             if let Some(version) = offered {
                 let label = if ready { tf("Instalar {0}", &[&version]) } else { tf("Descargar {0}", &[&version]) };
-                let enabled = library.checking_updates.is_none() && (!ready || preparation.confirmed(report));
-                let button = ui.push_id(("package", version, ready), |ui| primary_button(ui, &label, enabled)).inner;
-                if button.clicked() { action = Some(TransferAction::Proceed); }
+                let enabled = library.checking_updates.is_none()
+                    && (!ready || (block.is_none() && preparation.confirmed(report)));
+                let button = ui.push_id(("package", version, ready, enabled), |ui| primary_button(ui, &label, enabled)).inner;
+                if enabled && button.clicked() { action = Some(TransferAction::Proceed); }
             }
             if ready && ui.add(egui::Button::new(tr("Descartar paquete")).min_size(vec2(0., CONTROL_HEIGHT))).clicked() {
                 action = Some(TransferAction::Discard);
@@ -254,12 +256,14 @@ mod tests {
         ctx.enable_accesskit();
         let mut library = LibraryUi::new();
         let current = || Check { signed: Some(Ok(Some("1.2.3".into()))), ..Default::default() };
+        library.loaded = true;
+        let pending = std::cell::Cell::new(false);
         let draw = |library: &LibraryUi, events| {
             let mut action = None;
             let output = ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     ui.set_width(325.);
-                    action = transfer(ui, library, &UpdatePrefs { check: true, install: true }, None);
+                    action = transfer(ui, library, &UpdatePrefs { check: true, install: true }, pending.get(), None);
                 });
             });
             (output.platform_output.accesskit_update.unwrap(), action)
@@ -273,9 +277,23 @@ mod tests {
         };
         let install = tf("Instalar {0}", &[&"1.2.3"]);
         library.update_report = Some(current());
+        pending.set(true);
         assert_eq!(click(&library, &install), None);
         assert_eq!(click(&library, &tf("Descargar {0}", &[&"1.2.3"])), Some(TransferAction::Proceed));
         library.preparation.package = Some(crate::updates::tests::signed_fixture("1.2.3").await?);
+        assert_eq!(click(&library, &install), None);
+        assert_eq!(click(&library, tr("Descartar paquete")), Some(TransferAction::Discard));
+        pending.set(false);
+        library.play_after_selection = Some((std::sync::Weak::new(), None));
+        assert_eq!(click(&library, &install), None);
+        library.play_after_selection = None;
+        library.pending_view_save = Some(8);
+        assert_eq!(click(&library, &install), None);
+        library.pending_view_save = None;
+        library.new_magnet(String::new());
+        assert_eq!(click(&library, &install), None);
+        library.dialog = None;
+        assert_eq!(click(&library, &install), Some(TransferAction::Proceed));
         library.preparation.error = Some(crate::updates::storage::check_space(Some(0), 0, 1024).unwrap_err().to_string());
         assert_eq!(click(&library, &install), Some(TransferAction::Proceed));
         library.update_report = Some(Check { signed: Some(Err(())), ..Default::default() });

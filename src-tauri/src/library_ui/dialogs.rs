@@ -162,6 +162,28 @@ pub(super) struct UpdatePrefs {
     pub(super) check: bool,
     pub(super) install: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InstallBlock {
+    Draft,
+    Editor,
+    Player,
+    Import,
+    Operation,
+}
+
+impl InstallBlock {
+    fn message(self) -> &'static str {
+        match self {
+            Self::Draft => "Guarda o descarta los cambios de Ajustes antes de instalar.",
+            Self::Editor => "Cierra los demás diálogos antes de instalar.",
+            Self::Player => "Cierra el reproductor antes de instalar.",
+            Self::Import => "Revisa las transferencias pendientes de añadir antes de instalar.",
+            Self::Operation => "Espera a que termine la operación en curso antes de instalar.",
+        }
+    }
+}
+
 impl Default for UpdatePrefs {
     fn default() -> Self {
         Self {
@@ -376,14 +398,6 @@ impl LibraryUi {
     }
 
     pub(super) fn automatic_install_ready(&self, d: &Desktop) -> bool {
-        if self.busy
-            || self.shell_delivery_pending
-            || self.dialog.is_some()
-            || !self.native_editors.is_empty()
-            || !self.queue.is_empty()
-        {
-            return false;
-        }
         let prefs = self.updates.unwrap_or_default();
         if !prefs.check || !prefs.install || self.checking_updates.is_some()
             || !self.preparation.automatic_ready(self.update_report.as_ref()) || !self.idle_for_update()
@@ -393,10 +407,30 @@ impl LibraryUi {
         d.engine.idle_for_update()
     }
 
+    // The current Settings draft is outside self.dialog while its controls are drawn.
+    // An explicit install can interrupt ordinary transfers, but never another edit.
+    pub(super) fn install_block(&self, pending_settings: bool) -> Option<InstallBlock> {
+        if pending_settings {
+            return Some(InstallBlock::Draft);
+        }
+        if let Some(reason) = self.dialog_window.install_block {
+            return Some(reason);
+        }
+        if self.detached_file.is_some() || self.watch.is_some() || self.play_after_selection.is_some() {
+            return Some(InstallBlock::Player);
+        }
+        if self.dialog.is_some() || !self.native_editors.is_empty() {
+            return Some(InstallBlock::Editor);
+        }
+        if self.shell_delivery_pending || !self.queue.is_empty() || !self.magnet_batches.is_empty() {
+            return Some(InstallBlock::Import);
+        }
+        (!self.loaded || self.busy || self.pending_view_save.is_some()
+            || self.verification.running() || !self.removing.is_empty()).then_some(InstallBlock::Operation)
+    }
+
     fn idle_for_update(&self) -> bool {
-        self.loaded && !self.verification.running() && self.detached_file.is_none() && self.watch.is_none()
-            && self.play_after_selection.is_none() && self.removing.is_empty()
-            && !self.guide.active() && self.error.is_none()
+        self.install_block(false).is_none() && !self.guide.active() && self.error.is_none()
             && self.rows.iter().all(|r| r.state == "paused")
     }
 
@@ -405,6 +439,7 @@ impl LibraryUi {
         ui: &mut Ui,
         d: &Arc<Desktop>,
         updates: &mut UpdatePrefs,
+        pending_settings: bool,
         expanded_release: &mut Option<String>,
         target: Option<&str>,
     ) {
@@ -419,6 +454,7 @@ impl LibraryUi {
             monitor.check_now();
         }
         if available {
+            let before = *updates;
             settings::dependent_switches(
                 ui, target,
                 ("Buscar actualizaciones al iniciar y cada día", &mut updates.check),
@@ -428,8 +464,9 @@ impl LibraryUi {
                 "Activa la búsqueda periódica para poder elegir la instalación automática.",
             );
             use settings::releases::TransferAction;
-            match settings::releases::transfer(ui, self, updates, target) {
-                Some(TransferAction::Proceed) => self.request_update_install(ctx, d),
+            let pending = pending_settings || *updates != before;
+            match settings::releases::transfer(ui, self, updates, pending, target) {
+                Some(TransferAction::Proceed) => self.request_update_install(ctx, d, pending),
                 Some(TransferAction::Cancel) => self.preparation.cancel_download(),
                 Some(TransferAction::Discard) => {
                     self.preparation.discard_package();
@@ -682,6 +719,7 @@ impl LibraryUi {
                 }
                 Dialog::Settings(editor) => {
                     editor.nav.set_problem(self.error.as_deref());
+                    let pending_settings = editor.draft != editor.saved || !editor.valid_schedule();
                     let settings::Values {
                         #[cfg(windows)]
                         startup,
@@ -729,7 +767,7 @@ impl LibraryUi {
                             target,
                         ),
                         settings::Section::Updates => {
-                            self.update_page(ui, d, updates, &mut editor.expanded_release, target)
+                            self.update_page(ui, d, updates, pending_settings, &mut editor.expanded_release, target)
                         }
                         settings::Section::Diagnostics => {
                             settings::diagnostics::page(ui, &d.state_dir, &mut editor.log_action, usage, target);

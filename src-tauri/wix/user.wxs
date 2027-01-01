@@ -17,6 +17,20 @@
     <Property Id="RUSTTORRENTSTARTINTRAY" Secure="yes" />
     <Property Id="RT_SKIP_STARTUP" Secure="yes" />
     <Property Id="RtStartAtLogon" Value="1" />
+    <Property Id="RtShareUsage" Value="1" />
+    <Property Id="RT_SKIP_USAGE" Secure="yes" />
+    <Property Id="RT_EXISTING_PROFILE">
+      <DirectorySearch Id="RustTorrentProfile" Path="[LocalAppDataFolder]app.rusttorrent.desktop" Depth="0">
+        <FileSearch Name="session.lock" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="RT_PREVIOUS_USAGE" Secure="yes">
+      <RegistrySearch Id="PreviousInitialUsage" Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall"
+                      Name="InitialUsage" Type="raw" Win64="$(var.Win64)" />
+    </Property>
+    <!-- A repair or upgrade before the first launch must retain a prior opt-out. -->
+    <Property Id="RtInitialUsage" Value="enabled" />
+    <SetProperty Id="RtInitialUsage" Value="disabled" After="AppSearch" Sequence="execute">RT_SKIP_USAGE OR (RT_PREVIOUS_USAGE AND NOT RT_PREVIOUS_USAGE = "enabled")</SetProperty>
     <Property Id="RT_REGISTERED_STARTUP" Secure="yes">
       <RegistrySearch Id="CurrentUserStartup" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
                       Name="RustTorrent" Type="raw" Win64="$(var.Win64)" />
@@ -103,6 +117,8 @@
         <File Id="Path" Source="{{main_binary_path}}" Checksum="yes" />
         <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall"
                        Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\RustTorrent\Desktop\UserInstall"
+                       Name="InitialUsage" Type="string" Value="[RtInitialUsage]" />
         <RemoveFolder Id="RemoveProgramDirectory" On="uninstall" />
         <RemoveFolder Id="RemoveEmptyUserPrograms" Directory="UserPrograms" On="uninstall" />
       </Component>

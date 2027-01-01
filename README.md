@@ -10,15 +10,15 @@ RustTorrent is a native Windows torrent client written in Rust. Choose the files
 
 ## Install on Windows
 
-**RustTorrent 0.200.0** installs for your Windows account and includes the player and codecs. A single MSI supports English, Spanish and French. Windows Installer selects the setup language automatically and falls back to English for other languages.
+**RustTorrent 0.201.0** installs for your Windows account and includes the player and codecs. A single MSI supports English, Spanish and French. Windows Installer selects the setup language automatically and falls back to English for other languages.
 
-New Windows profiles start with [usage statistics](#usage-statistics) enabled.
+For a new profile, setup offers two independent choices. You can start RustTorrent with Windows and [share usage statistics](#usage-statistics). Both start checked. Clear **Share usage statistics** to opt out before the first launch. An upgrade keeps the profile’s existing choices.
 
-1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.200.0), look for `RustTorrent-0.200.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
+1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.201.0), look for `RustTorrent-0.201.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
 2. **This MSI has no Windows publisher certificate.** Windows may show an unknown publisher. To check for download corruption, run this command in PowerShell from the folder containing the MSI.
 
    ```powershell
-   Get-FileHash .\RustTorrent-0.200.0-windows-x64.msi -Algorithm SHA256
+   Get-FileHash .\RustTorrent-0.201.0-windows-x64.msi -Algorithm SHA256
    ```
 
    Compare the hash with the MSI entry in `SHA256SUMS.txt`. Stop if they differ. A checksum alone cannot authenticate the publisher.
@@ -26,7 +26,13 @@ New Windows profiles start with [usage statistics](#usage-statistics) enabled.
 
 ### Updates
 
-By default, RustTorrent checks for updates at startup and every 24 hours. It installs a verified update when the player is closed and all transfers are paused. To check now or change these preferences, open **Settings → Updates**. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
+If the connection drops, RustTorrent can resume the MSI in the same session when the server confirms the file identity and byte range. Otherwise a full response replaces the partial file. An invalid range stops the download. RustTorrent verifies the entire installer before handing it to Windows.
+
+After several interrupted attempts, an automatic download checks the release again in 5 minutes, then 15 minutes, then hourly. Cancelling the download stops retries for that version in the current session. A signature failure never triggers a network retry.
+
+If **Install** is unavailable, save or discard open edits and close the player. You can still download the update while you work.
+
+RustTorrent checks for updates at startup and every 24 hours by default. Automatic installation waits for an idle library, a closed player and paused transfers. To check now or change these preferences, open **Settings → Updates**. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
 
 Installers come from [GitHub Releases](https://github.com/RustTorrent/desktop/releases). Before installation, the updater verifies the package against the [embedded public key](src-tauri/update.pub) and checks the signed version and installer type. This signature is separate from Windows Authenticode.
 
@@ -34,8 +40,10 @@ To check a manually downloaded installer using a trusted checkout of this reposi
 
 ```powershell
 python -m pip install PyNaCl
-python scripts/verify_windows_release.py .\RustTorrent-0.200.0-windows-x64.msi .\latest.json
+python scripts/verify_windows_release.py .\RustTorrent-0.201.0-windows-x64.msi .\latest.json
 ```
+
+For a silent per-user deployment, pass the optional MSI properties `RT_SKIP_STARTUP=1` and `RT_SKIP_USAGE=1` to disable startup and first-run reporting independently. Saved profile choices still apply.
 
 ### Preference backups
 
@@ -120,10 +128,10 @@ Combine the three MSIs from the same build into a single installer. These comman
 ```powershell
 $msi = "target/release/bundle/msi"
 python scripts/build_multilingual_msi.py `
-  --english "$msi/RustTorrent_0.200.0_x64_en-US.msi" `
-  --spanish "$msi/RustTorrent_0.200.0_x64_es-ES.msi" `
-  --french "$msi/RustTorrent_0.200.0_x64_fr-FR.msi" `
-  --output "$msi/RustTorrent-0.200.0-windows-x64.msi"
+  --english "$msi/RustTorrent_0.201.0_x64_en-US.msi" `
+  --spanish "$msi/RustTorrent_0.201.0_x64_es-ES.msi" `
+  --french "$msi/RustTorrent_0.201.0_x64_fr-FR.msi" `
+  --output "$msi/RustTorrent-0.201.0-windows-x64.msi"
 ```
 
 The script checks the package layouts and embeds the Spanish and French translations in the English MSI. It leaves the three inputs in place and requires a new output filename.

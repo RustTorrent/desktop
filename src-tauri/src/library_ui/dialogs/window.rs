@@ -13,6 +13,8 @@ pub(in crate::library_ui) struct DialogWindow {
     initial_size: Option<(&'static str, egui::Vec2)>,
     measure_move_list: bool,
     dock_blocked: bool,
+    // Only valid while a detached editor is drawing with the manager swapped out.
+    pub(super) install_block: Option<InstallBlock>,
 }
 
 fn focusable_this_pass(ctx: &Context, id: egui::Id) -> bool {
@@ -60,6 +62,21 @@ impl EditorSlot {
 
     pub(in crate::library_ui) fn owns_job(&self, id: u64) -> bool {
         self.busy && self.job == id
+    }
+
+    fn with_editor(
+        &mut self, library: &mut LibraryUi, embedded_player: bool, later_editors: &[Self],
+        draw: impl FnOnce(&mut LibraryUi),
+    ) {
+        // The manager and unpainted siblings are inaccessible after exchange.
+        self.window.dock_blocked = library.dialog.is_some() || library.busy;
+        self.window.install_block = embedded_player.then_some(InstallBlock::Player)
+            .or_else(|| library.install_block(false))
+            .or_else(|| (!later_editors.is_empty()).then_some(InstallBlock::Editor));
+        self.exchange(library);
+        draw(library);
+        self.exchange(library);
+        self.window.install_block = None;
     }
 
     pub(in crate::library_ui) fn is_open(&self) -> bool {
@@ -415,21 +432,21 @@ impl LibraryUi {
             slot.exchange(self);
             self.native_editors.push(slot);
         }
-        self.show_native_editors(ctx, desktop);
+        self.show_native_editors(ctx, desktop, false);
     }
 
     pub(in crate::library_ui) fn show_native_editors(
         &mut self,
         ctx: &Context,
         desktop: &Arc<Desktop>,
+        embedded_player: bool,
     ) {
         let mut remaining = std::mem::take(&mut self.native_editors).into_iter();
         while let Some(mut slot) = remaining.next() {
             let sharing = matches!(slot.dialog, Some(Dialog::Share(_)));
-            slot.window.dock_blocked = self.dialog.is_some() || self.busy;
-            slot.exchange(self);
-            self.show_dialog(ctx, desktop);
-            slot.exchange(self);
+            slot.with_editor(self, embedded_player, remaining.as_slice(), |library| {
+                library.show_dialog(ctx, desktop);
+            });
             // A detached Share window can go straight to Add trackers. Reuse
             // a draft wherever it lives, including windows still to be drawn.
             if sharing && let Some(next @ Dialog::Trackers { editor: incoming, .. }) = &slot.dialog {

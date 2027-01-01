@@ -1004,12 +1004,36 @@ impl LibraryUi {
                     if let Some(result) = crate::update_recovery::take_result(&desktop.state_dir) {
                         self.resume_after_update(result);
                     }
+                    #[cfg(windows)]
+                    if let Some(Ok(offer)) = &report.signed
+                        && offer.as_deref() != self.update_report.as_ref().and_then(crate::updates::Check::installable)
+                        && let Some(monitor) = &self.update_monitor
+                    {
+                        monitor.clear_package_retry();
+                    }
                     self.preparation.checked(&report);
                     #[cfg(windows)]
                     self.sync_update_notice();
                     self.update_report = Some(report);
                 }
                 Ok(Change::DownloadedUpdate(result)) => {
+                    #[cfg(windows)]
+                    let mut result = result;
+                    #[cfg(windows)]
+                    if let Some(monitor) = &self.update_monitor {
+                        let prefs = self.updates.unwrap_or_default();
+                        if prefs.check && prefs.install && self.preparation.automatic_in_flight()
+                            && let Some(Err(error)) = &result
+                            && crate::updates::transient(error)
+                        {
+                            monitor.retry_package(Instant::now());
+                            result = Some(Err(anyhow::anyhow!(
+                                "La descarga se interrumpió. RustTorrent volverá a consultar la versión automáticamente."
+                            )));
+                        } else {
+                            monitor.clear_package_retry();
+                        }
+                    }
                     self.preparation.finish(result);
                     #[cfg(windows)]
                     self.sync_update_notice();
@@ -1022,6 +1046,8 @@ impl LibraryUi {
                 Ok(Change::Preferences(prefs)) => {
                     if let Some(monitor) = &self.update_monitor {
                         monitor.set_automatic(prefs.check);
+                        #[cfg(windows)]
+                        if !prefs.install { monitor.clear_package_retry(); }
                     }
                     self.updates = Some(prefs);
                     if !prefs.check || !prefs.install {
@@ -1144,7 +1170,7 @@ impl LibraryUi {
             self.finish_dialog_window(ctx);
         }
         self.refresh_selected(ctx, d, None);
-        self.show_native_editors(ctx, d);
+        self.show_native_editors(ctx, d, true);
         ctx.request_repaint_after(Duration::from_secs(1));
         #[cfg(windows)]
         if self.tray_destination.is_some() {

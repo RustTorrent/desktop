@@ -25,7 +25,9 @@ fn failed_preparations_retry_on_a_fresh_offer_and_respect_automatic_preferences(
     library.updates = Some(UpdatePrefs { check: true, install: true });
     library.update_report = Some(report(Ok(Some("1.2.3"))));
     assert!(library.next_automatic_download().is_some());
+    assert!(library.preparation.automatic_in_flight());
     library.preparation.finish(Some(Err(anyhow::anyhow!("offline"))));
+    assert!(!library.preparation.automatic_in_flight());
     assert_eq!(library.preparation.error.as_deref(), Some("offline"));
     assert!(library.next_automatic_download().is_none());
     library.preparation.checked(&report(Ok(Some("1.2.3"))));
@@ -33,12 +35,14 @@ fn failed_preparations_retry_on_a_fresh_offer_and_respect_automatic_preferences(
     library.updates.as_mut().unwrap().install = false;
     library.preparation.disable_automatic();
     assert!(stop.is_cancelled());
+    assert!(!library.preparation.automatic_in_flight());
     library.preparation.finish(None);
     assert!(library.next_automatic_download().is_none());
     library.updates.as_mut().unwrap().install = true;
     assert!(library.next_automatic_download().is_some());
     library.preparation.finish(Some(Err(anyhow::anyhow!("offline"))));
     let manual = library.preparation.begin("1.2.3", true).unwrap();
+    assert!(!library.preparation.automatic_in_flight());
     library.preparation.disable_automatic();
     assert!(!manual.is_cancelled());
     library.preparation.checked(&report(Ok(None)));

@@ -51,6 +51,10 @@ impl Preparation {
         self.active.is_some()
     }
 
+    pub(super) fn automatic_in_flight(&self) -> bool {
+        self.active.as_ref().is_some_and(|d| !d.manual && !d.cancel.is_cancelled())
+    }
+
     pub(super) fn progress(&self) -> Option<(u64, Option<u64>)> {
         self.active.as_ref().map(|d| d.progress.snapshot())
     }
@@ -214,10 +218,11 @@ impl LibraryUi {
         });
     }
 
-    pub(super) fn request_update_install(&mut self, ctx: &Context, desktop: &Arc<Desktop>) {
+    pub(super) fn request_update_install(&mut self, ctx: &Context, desktop: &Arc<Desktop>, pending_settings: bool) {
         if self.busy || self.checking_updates.is_some() { return }
         let Some(version) = self.update_report.as_ref().and_then(Check::installable) else { return };
         if self.preparation.confirmed(self.update_report.as_ref()) {
+            if self.install_block(pending_settings).is_some() { return }
             self.handoff_update(ctx, desktop, false);
         } else if let Some(token) = self.preparation.begin(version, true) {
             self.spawn_download(ctx, desktop, version.to_owned(), token);

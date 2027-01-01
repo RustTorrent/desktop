@@ -17,6 +17,13 @@ struct Request {
     automatic: bool,
     manual: u64,
     language: Preference,
+    package_retry: Option<PackageRetry>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct PackageRetry {
+    due: Instant,
+    delay_index: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -80,9 +87,16 @@ async fn poll_updates<F: Future<Output = Option<Check>>, P: Future<Output = bool
 ) {
     let mut schedule = Schedule::default();
     let mut manual = 0;
+    let mut consumed = None;
     loop {
         let request = *requests.borrow_and_update();
-        if request.manual != manual || (request.automatic && schedule.due(now())) {
+        let clock = now();
+        // An exhausted body download is independent of a healthy manifest.
+        // Consume the deadline once, even when the new check also fails.
+        let pending = request.package_retry != consumed
+            && request.package_retry.is_some_and(|retry| clock.monotonic >= retry.due);
+        if request.manual != manual || (request.automatic && (pending || schedule.due(clock))) {
+            consumed = request.package_retry;
             let language = if request.manual != manual { request.language } else { crate::i18n::active() };
             let Some(report) = check(language).await else { break };
             schedule.completed(now(), &report);
@@ -110,7 +124,7 @@ impl Monitor {
         notices: Arc<Mutex<crate::notices::Notices>>,
         events: mpsc::Sender<(u64, Result<Change, String>)>,
     ) -> Self {
-        let (tx, rx) = watch::channel(Request { automatic, manual: 0, language: crate::i18n::active() });
+        let (tx, rx) = watch::channel(Request { automatic, manual: 0, language: crate::i18n::active(), package_retry: None });
         desktop.runtime.spawn(run(rx, desktop.state_dir.clone(), ctx, notices, events,
             crate::updates::catalogue::available(), crate::updates::check));
         Self(tx)
@@ -128,7 +142,26 @@ impl Monitor {
     }
 
     pub(super) fn set_automatic(&self, enabled: bool) {
-        self.0.send_modify(|request| request.automatic = enabled);
+        self.0.send_modify(|request| {
+            request.automatic = enabled;
+            if !enabled { request.package_retry = None; }
+        });
+    }
+
+    #[cfg(windows)]
+    pub(super) fn retry_package(&self, now: Instant) {
+        self.0.send_if_modified(|request| {
+            if !request.automatic { return false; }
+            let delay_index = request.package_retry
+                .map_or(0, |previous| (previous.delay_index + 1).min(RETRY_DELAYS.len() - 1));
+            request.package_retry = Some(PackageRetry { due: now + RETRY_DELAYS[delay_index], delay_index });
+            true
+        });
+    }
+
+    #[cfg(windows)]
+    pub(super) fn clear_package_retry(&self) {
+        self.0.send_if_modified(|request| request.package_retry.take().is_some());
     }
 }
 
@@ -184,7 +217,7 @@ mod tests {
     async fn a_new_language_requested_during_a_check_gets_its_own_result() {
         use std::{cell::RefCell, future::ready};
 
-        let (tx, rx) = watch::channel(Request { automatic: false, manual: 1, language: Preference::English });
+        let (tx, rx) = watch::channel(Request { automatic: false, manual: 1, language: Preference::English, package_retry: None });
         let monitor = Monitor(tx);
         let visits = RefCell::new(Vec::new());
         let send = poll_updates(rx, Clock::now, |language| {
@@ -204,7 +237,7 @@ mod tests {
     }
 
     async fn check_once(profile: &std::path::Path, payload: &[u8]) -> Vec<Change> {
-        let (tx, rx) = watch::channel(Request { automatic: false, manual: 1, language: Preference::Spanish });
+        let (tx, rx) = watch::channel(Request { automatic: false, manual: 1, language: Preference::Spanish, package_retry: None });
         drop(tx);
         let (events, results) = mpsc::channel();
         run(rx, profile.into(), Context::default(), Default::default(), events, true, |language| {
@@ -269,6 +302,51 @@ mod tests {
         assert!(schedule.due(later(half + Duration::from_secs(1) + CHECK_INTERVAL, Duration::ZERO)));
     }
 
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_lost_package_rechecks_the_channel_once_per_deadline_with_cancellable_backoff() {
+        use std::{cell::Cell, future::ready};
+        let instant = Cell::new(Clock::now());
+        let checked = Cell::new(0);
+        let (tx, rx) = watch::channel(Request {
+            automatic: true, manual: 0, language: Preference::English, package_retry: None,
+        });
+        let monitor = Monitor(tx);
+        let run = poll_updates(rx, || instant.get(), |_| {
+            checked.set(checked.get() + 1);
+            ready(Some(Check { signed: Some(Ok(Some("1.2.3".into()))), ..Default::default() }))
+        }, |_| ready(true));
+        tokio::pin!(run);
+        let mut poll = |delta: Duration| {
+            let old = instant.get();
+            instant.set(Clock { monotonic: old.monotonic + delta, wall: old.wall + delta });
+            monitor.set_automatic(true);
+            assert!(futures_util::poll!(run.as_mut()).is_pending());
+            checked.get()
+        };
+        assert_eq!(poll(Duration::ZERO), 1);
+        for (i, delay) in [300, 900, 3600, 3600].into_iter().enumerate() {
+            monitor.retry_package(instant.get().monotonic);
+            assert_eq!(poll(Duration::from_secs(delay - 1)), i + 1);
+            assert_eq!(poll(Duration::from_secs(1)), i + 2);
+            assert_eq!(poll(Duration::ZERO), i + 2);
+        }
+        monitor.clear_package_retry();
+        monitor.retry_package(instant.get().monotonic);
+        monitor.set_automatic(false);
+        assert_eq!(poll(Duration::from_secs(300)), 5);
+        monitor.retry_package(instant.get().monotonic);
+        assert_eq!(poll(Duration::from_secs(300)), 6);
+        monitor.clear_package_retry();
+        monitor.retry_package(instant.get().monotonic);
+        monitor.check_now();
+        assert_eq!(poll(Duration::ZERO), 7);
+        assert_eq!(poll(Duration::from_secs(300)), 7);
+        monitor.retry_package(instant.get().monotonic);
+        monitor.clear_package_retry();
+        assert_eq!(poll(Duration::from_secs(3600)), 7);
+    }
+
     #[tokio::test]
     async fn monitor_retries_failed_channels_and_respects_manual_and_disabled_checks() {
         use std::cell::Cell;
@@ -278,7 +356,7 @@ mod tests {
         let clock = Cell::new(start);
         let attempts = Cell::new(0);
         let published = Cell::new(0);
-        let (tx, rx) = watch::channel(Request { automatic: true, manual: 0, language: crate::i18n::active() });
+        let (tx, rx) = watch::channel(Request { automatic: true, manual: 0, language: crate::i18n::active(), package_retry: None });
         let monitor = Monitor(tx);
         let run = poll_updates(rx, || clock.get(), |_| async {
             let attempt = attempts.get() + 1;

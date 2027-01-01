@@ -712,7 +712,15 @@ Consultando versiones…	Checking for updates…
 Descargando y verificando la actualización…	Downloading and verifying the update…
 La actualización está lista para instalar.	The update is ready to install.
 Paquete verificado. Vuelve a consultar el canal para confirmar la versión.	Package verified. Check the update channel again to confirm the version.
-Paquete verificado. La instalación automática espera a que cierres el reproductor.	Package verified. Automatic installation is waiting for you to close the player.
+Guarda o descarta los cambios de Ajustes antes de instalar.	Save or discard changes in Settings before installing.
+Cierra los demás diálogos antes de instalar.	Close the other dialogs before installing.
+Cierra el reproductor antes de instalar.	Close the player before installing.
+Revisa las transferencias pendientes de añadir antes de instalar.	Review pending imports before installing.
+Espera a que termine la operación en curso antes de instalar.	Wait for the current operation to finish before installing.
+No se pudo descargar la actualización. Comprueba la conexión y vuelve a intentarlo.	Couldn’t download the update. Check your connection and try again.
+La descarga se interrumpió. RustTorrent volverá a consultar la versión automáticamente.	Download interrupted. RustTorrent will check for updates again automatically.
+No se pudo verificar el instalador. Vuelve a buscar actualizaciones.	Couldn’t verify the installer. Check for updates again.
+No se pudo preparar la actualización.	Could not prepare the update.
 Paquete verificado. La instalación automática espera a que las transferencias estén en pausa.	Package verified. Automatic installation is waiting for all transfers to be paused.
 Paquete verificado. Cierra los diálogos para que se instale cuando la biblioteca esté inactiva.	Package verified. Close the dialogs to allow installation when the library is idle.
 No hay un canal de actualización configurado.	No update channel is configured.

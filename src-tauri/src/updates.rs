@@ -12,12 +12,18 @@ use serde::Deserialize;
 pub(crate) mod catalogue;
 pub(crate) mod storage;
 #[cfg(windows)]
+mod resume;
+#[cfg(windows)]
 pub(crate) mod guard;
 #[cfg(all(windows, test))]
 mod installer_qa;
 
 #[cfg(windows)]
 pub(crate) use guard::open_package_reader;
+
+const WINDOWS_FEED: &str = "https://updates.rusttorrent.com/latest.json";
+const UNVERIFIED: &str = "No se pudo verificar el instalador. Vuelve a buscar actualizaciones.";
+const NETWORK: &str = "No se pudo descargar la actualización. Comprueba la conexión y vuelve a intentarlo.";
 
 struct Channel {
     endpoint: url::Url,
@@ -53,7 +59,7 @@ static CHANNEL: LazyLock<Option<Channel>> = LazyLock::new(|| {
         (Some(url), Some(key)) => Channel::parse(url, key),
         (None, None) if cfg!(all(windows, not(debug_assertions))) => {
             let key = STANDARD.encode(include_str!("../update.pub").as_bytes());
-            Channel::parse("https://updates.rusttorrent.com/latest.json", &key)
+            Channel::parse(WINDOWS_FEED, &key)
         }
         // Never fall back to the public feed for a partially configured custom channel.
         _ => None,
@@ -88,9 +94,49 @@ pub fn configured() -> bool {
     CHANNEL.is_some()
 }
 
-fn client() -> Result<reqwest::Client> {
+// Only the canonical GitHub release asset may be requested from the public channel.
+// Its redirect targets have expiring query strings. Never expose them to the UI.
+fn validate_release(version: &str, url: &str, signature: &Signature) -> Result<()> {
+    let parsed = Version::parse(version)?;
+    ensure!(parsed.pre.is_empty() && parsed.build.is_empty(), UNVERIFIED);
+    let name = format!("RustTorrent-{version}-windows-x64.msi");
+    let expected = format!("https://github.com/RustTorrent/desktop/releases/download/v{version}/{name}");
+    ensure!(url == expected, UNVERIFIED);
+    // These are structural checks. The whole file must still pass verify_stored.
+    let field = |prefix: &str, value: &str| {
+        signature.trusted_comment().split('\t')
+            .filter_map(|s| s.strip_prefix(prefix)).eq([value])
+    };
+    ensure!(field("file:", &name) && field("version:", version), UNVERIFIED);
+    Ok(())
+}
+
+fn allowed_redirect(official: bool, initial: &url::Url, target: &url::Url) -> bool {
+    if target.scheme() != "https" || !target.username().is_empty()
+        || target.password().is_some() || target.fragment().is_some()
+    {
+        return false;
+    }
+    if !official { return true; }
+    initial.host_str() == Some("github.com") && target.port().is_none()
+        && matches!(target.host_str(), Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com"))
+}
+
+fn client(channel: &Channel) -> Result<reqwest::Client> {
+    let official = channel.endpoint.as_str() == WINDOWS_FEED;
     Ok(reqwest::Client::builder()
         .https_only(true)
+        .referer(false)
+        .retry(reqwest::retry::never())
+        .read_timeout(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            let chain = attempt.previous();
+            if chain.len() <= 5 && chain.first().is_some_and(|url| allowed_redirect(official, url, attempt.url())) {
+                attempt.follow()
+            } else {
+                attempt.error(UNVERIFIED)
+            }
+        }))
         .connect_timeout(Duration::from_secs(12))
         .user_agent(concat!("RustTorrent/", env!("CARGO_PKG_VERSION")))
         .build()?)
@@ -115,11 +161,19 @@ async fn latest(client: &reqwest::Client, channel: &Channel, installed: &str) ->
     }
     let manifest: Manifest = serde_json::from_slice(&body)?;
     let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    manifest.upgrade_for(installed, &platform)
+    let offer = manifest.upgrade_for(installed, &platform)?;
+    if channel.endpoint.as_str() == WINDOWS_FEED && let Some((version, artifact)) = &offer {
+        let text = STANDARD.decode(artifact.signature.trim())?;
+        ensure!(text.len() <= 16 * 1024, UNVERIFIED);
+        let signature = Signature::decode(std::str::from_utf8(&text)?)?;
+        channel.key.verify_stream(&signature)?;
+        validate_release(version, &artifact.url, &signature)?;
+    }
+    Ok(offer)
 }
 
 async fn check_signed(channel: &Channel) -> Result<Option<String>> {
-    Ok(latest(&client()?, channel, env!("CARGO_PKG_VERSION")).await?.map(|(version, _)| version))
+    Ok(latest(&client(channel)?, channel, env!("CARGO_PKG_VERSION")).await?.map(|(version, _)| version))
 }
 
 #[derive(Default)]
@@ -198,7 +252,29 @@ pub(crate) async fn download(version: &str, progress: &storage::Progress) -> Res
         .try_lock()
         .context("Ya hay una actualización en curso.")?;
     let channel = CHANNEL.as_ref().context("No hay un canal de actualización configurado.")?;
-    download_from(&client()?, channel, env!("CARGO_PKG_VERSION"), version, progress).await
+    download_from(&client(channel)?, channel, env!("CARGO_PKG_VERSION"), version, progress)
+        .await.map_err(download_error)
+}
+
+#[cfg(windows)]
+pub(crate) fn transient(error: &anyhow::Error) -> bool {
+    resume::transient(error) || error.downcast_ref::<reqwest::Error>()
+        .is_some_and(|e| !e.is_redirect() && (e.is_timeout() || e.is_body()))
+}
+
+fn download_error(error: anyhow::Error) -> anyhow::Error {
+    #[cfg(windows)]
+    if storage::space_message(&error).is_some() { return error; }
+    // The UI and local log must not inherit a redirect URL, server response or path.
+    if error.is::<reqwest::Error>() {
+        return error.context(NETWORK);
+    }
+    #[cfg(windows)]
+    if resume::transient(&error) { return error.context(NETWORK); }
+    if error.is::<std::io::Error>() {
+        return error.context("No se pudo preparar la actualización.");
+    }
+    error.context(UNVERIFIED)
 }
 
 async fn download_from(
@@ -242,6 +318,7 @@ async fn download_from(
         #[cfg(target_os = "linux")]
         image,
     };
+    #[cfg(target_os = "linux")]
     let response = client
         .get(artifact.url)
         .timeout(Duration::from_secs(600))
@@ -252,7 +329,7 @@ async fn download_from(
     {
         let helper_bytes = std::env::current_exe()?.metadata()?.len();
         let available = || package.stage.package_path().parent().and_then(|dir| fs2::available_space(dir).ok());
-        storage::write_windows_body(response, &mut package.file, available, helper_bytes, progress).await?;
+        resume::fetch(client, &artifact.url, &mut package.file, available, helper_bytes, progress).await?;
     }
     #[cfg(target_os = "linux")]
     storage::write_body(response, &mut package.file, None, |chunk| { verifier.update(chunk); }, progress).await?;
@@ -341,6 +418,36 @@ pub(crate) mod tests {
     use super::*;
     #[cfg(windows)]
     use std::io::Write;
+
+    #[test]
+    fn the_public_channel_accepts_only_its_release_and_download_service() -> Result<()> {
+        let feed = url::Url::parse(WINDOWS_FEED)?;
+        let github = url::Url::parse("https://github.com/RustTorrent/desktop/releases/download/v1.2.3/RustTorrent-1.2.3-windows-x64.msi")?;
+        let asset = url::Url::parse("https://release-assets.githubusercontent.com/some/path?expiring=fixture")?;
+        assert!(allowed_redirect(true, &github, &asset));
+        assert!(!allowed_redirect(true, &feed, &asset));
+        for bad in ["https://github.com/another/package", "https://release-assets.githubusercontent.com.invalid/",
+                    "https://release-assets.githubusercontent.com:8080/", "https://user@objects.githubusercontent.com/",
+                    "http://objects.githubusercontent.com/", "https://127.0.0.1/"] {
+            assert!(!allowed_redirect(true, &github, &url::Url::parse(bad)?));
+        }
+        assert!(allowed_redirect(false, &feed, &url::Url::parse("https://mirror.example.org/a.msi")?));
+        let demo = String::from_utf8(STANDARD.decode(SIGNATURE)?)?;
+        let sig = Signature::decode(&demo)?;
+        assert!(validate_release("1.2.3", github.as_str(), &sig).is_err());
+        // Metadata can look correct before authentication. It never waives file verification.
+        let label = demo.replace("RustTorrent-test.msi", "RustTorrent-1.2.3-windows-x64.msi");
+        let sig = Signature::decode(&label)?;
+        validate_release("1.2.3", github.as_str(), &sig)?;
+        assert!(validate_release("1.2.3", asset.as_str(), &sig).is_err());
+        assert!(validate_release("1.2.3", &format!("{github}?extra"), &sig).is_err());
+        assert!(validate_release("1.2.4", github.as_str(), &sig).is_err());
+        let verifier = PublicKey::decode(PUBLIC_KEY)?;
+        let mut stream = verifier.verify_stream(&sig)?;
+        stream.update(b"RustTorrent updater test");
+        assert!(verify_package(&mut stream, &sig, "1.2.3", ".msi").is_err());
+        Ok(())
+    }
 
     const PUBLIC_KEY: &str = "untrusted comment: minisign public key: 7C28407A36FE967E\nRWR+lv42ekAofM3Je7T68JBxg+1pGJB9/oYFwozCjprP0n15IeLIlu4H\n";
     const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSK2x2NDJla0FvZkxJYVMyZFJ4bklabTFyN0xWci9vVnp5UmNGL0w0MUg3Wkw3YXJyT1VXMk41VG5qZzlSMEIyZkFaMmdBWGlNQlBVWGRvOVYvV0tzVUpSMzZzSTkrbkEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzM4NTkxCWZpbGU6UnVzdFRvcnJlbnQtdGVzdC5tc2kJdmVyc2lvbjoxLjIuMwpxd083ZnV5cm1SeHRaM2JhOWRBVUlvQk1vVHdub2ZVOG5KR3NQR2liU0RvaW9pb0xrQ3RFbEFmNHZLaWU1RkRtYW5RTVFaMTVjMGI5WkNFMzZMSjlBZz09Cg==";
