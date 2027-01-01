@@ -395,7 +395,14 @@ function Assert-NativeMediaPackage($database, [bool]$legacy, [bool]$requiresPlug
     Require ($streams -contains 'rusttorrent.cab') 'The embedded installation cabinet is missing.'
     foreach ($name in $streams) { Require ($allowedStreams -contains $name) "Unexpected embedded installer resource: $name." }
     Assert-CabinetInventory $database
-    Require (@(Read-MsiColumn $database 'SELECT `Name` FROM `_Storages`').Count -eq 0) 'The MSI contains unexpected nested storage.'
+    $storage = @(Read-MsiColumn $database 'SELECT `Name` FROM `_Storages`')
+    if ($newVersion -ge [version]'0.200.0' -or $storage.Count) {
+        # The only allowed embedded databases are the documented language transforms.
+        $languages = '3082,1034,2058,4106,5130,6154,7178,8202,9226,10250,11274,12298,13322,14346,15370,16394,17418,18442,19466,20490,21514,22538,23562,1036,2060,3084,4108,5132,6156,7180,8204,9228,10252,11276,12300,13324,14348,15372'.Split(',')
+        Require ($newVersion -ge [version]'0.200.0' -or $newVersion -eq $fixtureVersion) 'Unexpected localized storage.'
+        Require ($storage.Count -eq $languages.Count -and -not (Compare-Object -CaseSensitive $languages $storage)) 'Unexpected embedded language transform.'
+        Require ($installer.SummaryInformation($packagePath, 0).Property(7) -eq ('x64;1033,' + ($languages -join ','))) 'Unexpected installer language selection.'
+    }
     $actions = @(Read-MsiColumn $database 'SELECT `Action` FROM `CustomAction`')
     $targets = @(Read-MsiColumn $database 'SELECT `Target` FROM `CustomAction`')
     Require (-not (($actions + $targets) -match 'webview|DownloadAndInvokeBootstrapper')) 'The MSI includes a WebView installer.'

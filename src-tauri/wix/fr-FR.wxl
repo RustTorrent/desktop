@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="fr-fr" Codepage="1252" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="TauriLanguage">1036</String>
+  <String Id="TauriCodepage">1252</String>
+
+  <String Id="RtCurrentUserSuffix">(utilisateur actuel)</String>
+  <String Id="RtCurrentUserOnly">RustTorrent peut uniquement être installé pour le compte Windows actuel.</String>
+  <String Id="LaunchApp">Ouvrir RustTorrent</String>
+  <String Id="DowngradeErrorMessage">Une version plus récente de RustTorrent est déjà installée.</String>
+  <String Id="InstallAppFeature">Installer RustTorrent.</String>
+  <String Id="PathEnvVarFeature">Ajouter le dossier du programme au PATH.</String>
+
+  <String Id="RtTorrentFile">Fichier torrent</String>
+  <String Id="RtAppDescription">Client torrent de bureau</String>
+
+  <String Id="RtInstallVerb">&amp;Installer</String>
+  <String Id="RtSetupTitle">Installer RustTorrent</String>
+  <String Id="RtSummary">Installer RustTorrent pour votre compte Windows.</String>
+  <String Id="RtMachineSummary">Votre compte utilisera cette copie. Les autres comptes gardent la version partagée.</String>
+
+  <String Id="RtUpdateVerb">&amp;Mettre à jour</String>
+  <String Id="RtUpdateTitle">Mettre à jour RustTorrent</String>
+  <String Id="RtUpdateSummary">Mettez à jour RustTorrent en conservant votre bibliothèque de torrents.</String>
+
+  <String Id="RtReinstallVerb">&amp;Réinstaller</String>
+  <String Id="RtReinstallTitle">Réinstaller RustTorrent</String>
+  <String Id="RtReinstallSummary">Cette version est déjà installée. Vous pouvez réinstaller les fichiers du programme.</String>
+
+  <String Id="RtVersionLabel">Version [ProductVersion]</String>
+  <String Id="RtFolderLabel">Dossier d’installation</String>
+  <String Id="RtBrowse">&amp;Parcourir…</String>
+  <String Id="BrowseDlgTitle">{\RtLabel}Choisir un dossier</String>
+  <String Id="BrowseDlgDescription">Choisissez le dossier d’installation de RustTorrent.</String>
+  <String Id="RtStartup">Démarrer avec Windows et rester dans la zone de notification à la fermeture</String>
+  <String Id="RtCancel">&amp;Annuler</String>
+
+  <String Id="RtInstalling">Installation de RustTorrent</String>
+  <String Id="RtUpdating">Mise à jour de RustTorrent</String>
+  <String Id="RtReinstalling">Réinstallation de RustTorrent</String>
+  <String Id="RtRepairing">Réparation de RustTorrent</String>
+  <String Id="RtRemoving">Désinstallation de RustTorrent</String>
+
+  <String Id="RtFinishTitle">RustTorrent est installé</String>
+  <String Id="RtFinishDetail">Pour commencer, ouvrez un fichier .torrent ou collez un lien magnet.</String>
+  <String Id="RtUpdatedTitle">RustTorrent est à jour</String>
+  <String Id="RtUpdatedDetail">Vous pouvez ouvrir votre bibliothèque avec la nouvelle version.</String>
+  <String Id="RtReinstalledTitle">RustTorrent réinstallé</String>
+  <String Id="RtRemovedTitle">RustTorrent désinstallé</String>
+  <String Id="RtRemovedDetail">Vos fichiers téléchargés sont toujours dans leurs dossiers.</String>
+  <String Id="RtRepairedTitle">RustTorrent réparé</String>
+  <String Id="RtRepairedDetail">Windows a restauré les fichiers du programme.</String>
+  <String Id="WixUIFinish">&amp;Fermer</String>
+</WixLocalization>

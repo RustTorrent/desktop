@@ -5,14 +5,14 @@
   <?define Win64 = "yes" ?>
 <?endif?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="{{product_name}} (usuario actual)" Manufacturer="{{manufacturer}}"
+  <Product Id="*" Name="{{product_name}} !(loc.RtCurrentUserSuffix)" Manufacturer="{{manufacturer}}"
            Version="{{version}}" Language="!(loc.TauriLanguage)" UpgradeCode="{{upgrade_code}}">
     <Package Id="*" InstallerVersion="450" Compressed="yes" InstallScope="perUser"
              InstallPrivileges="limited" SummaryCodepage="!(loc.TauriCodepage)" />
     <Media Id="1" Cabinet="rusttorrent.cab" EmbedCab="yes" />
     <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="!(loc.DowngradeErrorMessage)" />
-    <Condition Message="Este paquete de RustTorrent se instala para la cuenta actual.">NOT ALLUSERS</Condition>
+    <Condition Message="!(loc.RtCurrentUserOnly)">NOT ALLUSERS</Condition>
     <Property Id="AUTOLAUNCHAPP" Secure="yes" />
     <Property Id="RUSTTORRENTSTARTINTRAY" Secure="yes" />
     <Property Id="RT_SKIP_STARTUP" Secure="yes" />

@@ -31,8 +31,14 @@
         "template": "wix/user.wxs",
         "upgradeCode": "0e057fe4-899b-50ad-90f5-accdee7d721d",
         "language": {
+          "en-US": {
+            "localePath": "wix/en-US.wxl"
+          },
           "es-ES": {
             "localePath": "wix/es-ES.wxl"
+          },
+          "fr-FR": {
+            "localePath": "wix/fr-FR.wxl"
           }
         },
         "bannerPath": "wix/banner.bmp",

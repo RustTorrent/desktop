@@ -112,10 +112,17 @@ impl ViewPrefs {
     }
 
     pub(super) fn load(state_dir: &Path) -> Self {
-        std::fs::read(state_dir.join(FILE))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        match std::fs::read(state_dir.join(FILE)) {
+            Ok(bytes) => {
+                if let Ok(view) = serde_json::from_slice(&bytes) {
+                    return view;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(_) => {}
+        }
+        // A damaged record may contain a newer notification opt-out.
+        Self { desktop_notifications: false, ..Self::default() }
     }
 
     pub(super) fn save(self, state_dir: &Path) -> anyhow::Result<()> {

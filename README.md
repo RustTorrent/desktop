@@ -10,13 +10,15 @@ RustTorrent is a native Windows torrent client written in Rust. Choose the files
 
 ## Install on Windows
 
-**RustTorrent 0.199.0** installs for your Windows account and includes the player and codecs. The setup wizard is in Spanish. The app supports English, Spanish and French. New Windows profiles start with [usage statistics](#usage-statistics) enabled.
+**RustTorrent 0.200.0** installs for your Windows account and includes the player and codecs. A single MSI supports English, Spanish and French. Windows Installer selects the setup language automatically and falls back to English for other languages.
 
-1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.199.0), look for `RustTorrent-0.199.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
+New Windows profiles start with [usage statistics](#usage-statistics) enabled.
+
+1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.200.0), look for `RustTorrent-0.200.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
 2. **This MSI has no Windows publisher certificate.** Windows may show an unknown publisher. To check for download corruption, run this command in PowerShell from the folder containing the MSI.
 
    ```powershell
-   Get-FileHash .\RustTorrent-0.199.0-windows-x64.msi -Algorithm SHA256
+   Get-FileHash .\RustTorrent-0.200.0-windows-x64.msi -Algorithm SHA256
    ```
 
    Compare the hash with the MSI entry in `SHA256SUMS.txt`. Stop if they differ. A checksum alone cannot authenticate the publisher.
@@ -32,8 +34,22 @@ To check a manually downloaded installer using a trusted checkout of this reposi
 
 ```powershell
 python -m pip install PyNaCl
-python scripts/verify_windows_release.py .\RustTorrent-0.199.0-windows-x64.msi .\latest.json
+python scripts/verify_windows_release.py .\RustTorrent-0.200.0-windows-x64.msi .\latest.json
 ```
+
+### Preference backups
+
+When you save changes in **Settings**, RustTorrent keeps up to two local copies of each existing preference file for language, library view, playback and updates. The default folder is `%LOCALAPPDATA%\app.rusttorrent.desktop\preference-backups`. Copies exclude paths, downloads, torrents, viewing history, usage consent, startup settings and file associations.
+
+At startup, RustTorrent can repair a corrupt preference file using the newest valid copy from the same profile. Only copies up to 30 days old qualify. Older copies can remain on disk. Recovery preserves the original beside the repaired file with a `.damaged` extension and leaves deleted files alone.
+
+Review **Settings** after recovery. Each repair affects only the preferences in that file.
+
+| Recovered preferences | What changes after repair |
+| --- | --- |
+| Updates | Automatic checks and installation turn off. |
+| Library view | Desktop notifications, transfer names in alerts, closing to the tray and reuse of the last folder turn off. |
+| Playback | Autoplay turns off. The player asks whether to resume. |
 
 ## Start a transfer
 
@@ -92,14 +108,25 @@ cargo test --release --locked --workspace
 
 ### Build a Windows installer
 
-With Node.js and npm installed, run the following after building the release executable. The first command generates the WiX component list for the bundled codecs. The second packages the native application as an MSI.
+Install Node.js and npm, then build the release executable as shown above. Generate the WiX component list for the codecs and use the Tauri CLI to build one raw MSI per language.
 
 ```powershell
 python scripts/prepare_vlc.py
 npx --yes --package=@tauri-apps/cli@2.13.0 tauri bundle --ci --bundles msi
 ```
 
-The default output directory is `target/release/bundle/msi/`. The Rust UI uses egui and eframe. The Tauri CLI is used for packaging.
+Combine the three MSIs from the same build into a single installer. These commands use the default output directory. Adjust `$msi` if you set `CARGO_TARGET_DIR`.
+
+```powershell
+$msi = "target/release/bundle/msi"
+python scripts/build_multilingual_msi.py `
+  --english "$msi/RustTorrent_0.200.0_x64_en-US.msi" `
+  --spanish "$msi/RustTorrent_0.200.0_x64_es-ES.msi" `
+  --french "$msi/RustTorrent_0.200.0_x64_fr-FR.msi" `
+  --output "$msi/RustTorrent-0.200.0-windows-x64.msi"
+```
+
+The script checks the package layouts and embeds the Spanish and French translations in the English MSI. It leaves the three inputs in place and requires a new output filename.
 
 ## License
 

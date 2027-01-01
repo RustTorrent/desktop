@@ -354,6 +354,9 @@ impl LibraryUi {
         self.error = None;
     }
     pub(crate) fn start_update_monitor(&mut self, ctx: &Context, d: &Desktop) {
+        #[cfg(windows)]
+        let prefs = super::preference_backup::load_updates(&d.state_dir);
+        #[cfg(not(windows))]
         let prefs: UpdatePrefs = std::fs::read(d.state_dir.join("native-updates.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())

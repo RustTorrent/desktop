@@ -14,6 +14,8 @@ mod metainfo_recovery;
 pub(crate) use manifest::natural_cmp;
 mod navigation;
 mod notifications;
+#[cfg(windows)]
+mod preference_backup;
 mod queue;
 mod removal;
 mod saved_scenes;
@@ -67,6 +69,9 @@ pub(crate) fn startup_theme(ctx: &Context, state_dir: &std::path::Path) { ViewPr
 #[cfg(windows)]
 pub(crate) fn initialize_windows_view(state_dir: &std::path::Path) -> anyhow::Result<()> {
     // Called by the lock holder before diagnostics or the engine writes profile data.
+    if preference_backup::recover(state_dir) {
+        crate::i18n::init(state_dir);
+    }
     if fresh_windows_profile(state_dir)? {
         if crate::windows_startup::enabled().unwrap_or(false) {
             ViewPrefs { close_to_tray: true, ..Default::default() }.save(state_dir)?;

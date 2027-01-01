@@ -171,6 +171,12 @@ pub(in crate::library_ui::dialogs) async fn apply(
         }
         applied.push((old, new));
     }
+    // Take the snapshot only after the last edit succeeded. An unavailable
+    // backup directory must never make the settings transaction fail.
+    #[cfg(windows)]
+    if !applied.is_empty() {
+        crate::library_ui::preference_backup::capture(&desktop.state_dir);
+    }
     Ok(())
 }
 

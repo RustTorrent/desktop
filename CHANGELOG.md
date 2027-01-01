@@ -1,5 +1,17 @@
 # RustTorrent changelog
 
+## 0.200.0 — 2027-01-02
+
+### Windows installer
+
+- The [Windows x64 MSI](https://github.com/RustTorrent/desktop/releases/tag/v0.200.0) includes English, Spanish and French. Windows Installer selects the language automatically for setup, updates, repairs and removal. Other languages fall back to English.
+- The [build instructions](README.md#build-a-windows-installer) show how to combine the three language packages into one installer.
+
+### Preference recovery
+
+- Saving changes in **Settings** creates [local backups](README.md#preference-backups) for language, library view, playback and updates. At startup, RustTorrent can recover a corrupt file from the same profile and keeps the damaged original.
+- Recovery leaves deleted files alone and keeps sensitive options off for the affected settings, including automatic updates, desktop notifications and autoplay.
+
 ## 0.199.0 — 2027-01-02
 
 ### Windows updates
