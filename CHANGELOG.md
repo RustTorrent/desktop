@@ -2,7 +2,7 @@
 
 ## 0.201.0 — 2027-01-02
 
-### Windows updates
+### Automatic updates for Windows x64
 
 - Resume an interrupted download in the same session if the server confirms the original file and returns the exact remaining bytes. Verify the complete installer before installation.
 - After repeated network failures, check the channel again after 5 minutes, then 15 minutes, then hourly. Respect cancellations and stop on a signature error or a broken range response.
