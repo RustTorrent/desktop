@@ -20,11 +20,11 @@ RustTorrent is a native Windows torrent client written in Rust. Choose the files
    ```
 
    Compare the hash with the MSI entry in `SHA256SUMS.txt`. Stop if they differ. A checksum alone cannot authenticate the publisher.
-3. Open the MSI. On a fresh install, clear **Iniciar con Windows y continuar en la bandeja al cerrar la ventana** if you prefer to start RustTorrent manually and quit when you close the window. You can change these options separately in **Settings → Windows**.
+3. Run the installer. By default, RustTorrent starts when you sign in to Windows and stays in the system tray when you close the window. Clear the startup checkbox during setup to disable both. You can change each option later in **Settings → Windows**.
 
 ### Updates
 
-Open **Settings → Updates** to check for a new version or change automatic installation. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
+By default, RustTorrent checks for updates at startup and every 24 hours. It installs a verified update when the player is closed and all transfers are paused. To check now or change these preferences, open **Settings → Updates**. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
 
 Installers come from [GitHub Releases](https://github.com/RustTorrent/desktop/releases). Before installation, the updater verifies the package against the [embedded public key](src-tauri/update.pub) and checks the signed version and installer type. This signature is separate from Windows Authenticode.
 
