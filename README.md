@@ -76,6 +76,20 @@ Press **F1** for a guided tour of the library or player.
 
 Windows can turn off your display while you watch a film without touching the mouse. RustTorrent asks Windows to keep the screen on while a local video advances. Pause or minimize the player to release the request. To check it, right-click the picture and look for **Prevent sleep** in **Playback statistics**. You can turn it off under **Settings → Playback → Keep the screen on**.
 
+### Share ratio and automatic pause
+
+Hover over a library row to see **Transfer totals**. Under **View → Sort by**, choose **Received**, **Sent** or **Ratio**. The ratio divides bytes sent by bytes received from peers. A dash means no data has arrived from peers. A ratio of **0.00** means you have received data and sent none.
+
+Each transfer counts peer traffic from version 0.206.0 onward, including retries. Verifying files on disk adds nothing. RustTorrent tries to save changes every 30 seconds and on exit. Removing a transfer clears its counters, even if you keep the files.
+
+To pause sharing automatically, right-click a transfer or a selection and choose **Speed limits… → Auto pause**. Select an option and choose **Save**. Each transfer has its own target.
+
+- **Off** is the default. **On completion** pauses each transfer once its selected files finish downloading.
+- **Ratio** offers 0.50, 1.00, 1.50, 2.00, 3.00 and 5.00. If you received 2 GiB from peers, **Ratio 1.50** pauses the completed transfer after you send 3 GiB. RustTorrent checks exact byte counts about once a second. Uploads can continue between checks. A ratio target needs a positive received count.
+- For a group, **Keep current** preserves each transfer’s target. Leave a speed field blank to keep each exact rate. **Clear limits** resets both rates to the active profile and turns off automatic pausing.
+
+The target clears when it pauses the transfer. Choose **Resume** to share again without setting another target.
+
 ### Check traffic for this session
 
 Click the chart beside the transfer speeds or press **Ctrl+I** in the library. **Session activity** shows up to 1, 5 or 15 minutes of traffic. The download and upload graphs share the same timeline. Each has its own peak and shows the current global limit. Detach the panel to watch both while you work in the library.

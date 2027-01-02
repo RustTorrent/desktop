@@ -225,7 +225,6 @@ pub(in crate::library_ui::dialogs) fn status(
             notes(ui, &edition.version, &edition.notes, expanded);
             if comparison == Ordering::Greater {
                 if ui.link(tr("Ver versión en GitHub")).clicked() { open_release = Some(edition.release_url()); }
-                ui.weak(tr("Necesitas una cuenta con acceso al repositorio privado."));
             }
         } else if let Some(saved) = saved {
             ui.strong(tf("Notas guardadas de la versión {0}", &[&saved.version]));

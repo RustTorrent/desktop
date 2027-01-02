@@ -5,6 +5,7 @@ use crate::library_ui::bandwidth::{byte_limit_label, effective_limit_label, limi
 use librqbit::limits::LimitsConfig;
 
 mod group;
+mod goal;
 
 const RATE_DIGITS: usize = MAX_RATE_KIB.ilog10() as usize + 1;
 
@@ -13,6 +14,8 @@ struct Target {
     hash: String,
     edit: TransferLimitEdit,
     live: LimitsConfig,
+    target: u16,
+    payload: (u64, u64),
 }
 
 pub(in crate::library_ui) struct Editor {
@@ -23,18 +26,19 @@ pub(in crate::library_ui) struct Editor {
     upload: String,
     composing_download: bool,
     composing_upload: bool,
+    auto_pause: Option<u16>,
 }
 
 pub(super) enum Save {
     Single(TransferLimitEdit, TransferLimits),
-    Group(Vec<TransferLimitEdit>, Option<u32>, Option<u32>),
+    Batch(Vec<TransferLimitEdit>, Option<u32>, Option<u32>, Option<u16>),
 }
 
 impl Save {
     pub(super) async fn apply(self, desktop: &Desktop) -> anyhow::Result<()> {
         match self {
             Self::Single(edit, rates) => desktop.engine.save_transfer_limits(&edit, rates).await,
-            Self::Group(edits, down, up) => desktop.engine.save_transfer_group_limits(&edits, down, up).await,
+            Self::Batch(edits, down, up, goal) => desktop.engine.save_transfer_policies(&edits, down, up, goal).await,
         }
     }
 }
@@ -71,8 +75,10 @@ impl Editor {
         }
         self.refreshed = None;
         for target in &mut self.targets {
-            let Ok(live) = desktop.engine.transfer_limit_edit_rates(&target.edit) else { return false };
+            let Ok((live, goal, payload)) = desktop.engine.transfer_limit_sample(&target.edit) else { return false };
             target.live = live;
+            target.target = goal;
+            target.payload = payload;
         }
         self.refreshed = Some(Instant::now());
         true
@@ -87,7 +93,14 @@ impl Editor {
         if self.grouped() {
             let (down, up) = self.group_change()?;
             let edits = self.targets.iter().map(|target| target.edit.clone()).collect();
-            Some(Save::Group(edits, down, up))
+            Some(Save::Batch(edits, down, up, self.auto_pause))
+        } else if self.goal_changed() {
+            let edit = &self.targets[0].edit;
+            let down = value(&self.download)?;
+            let up = value(&self.upload)?;
+            Some(Save::Batch(vec![edit.clone()],
+                (down != edit.previous.download_kib).then_some(down),
+                (up != edit.previous.upload_kib).then_some(up), self.auto_pause))
         } else {
             Some(Save::Single(self.targets[0].edit.clone(), self.changed()?))
         }
@@ -99,11 +112,13 @@ impl Editor {
         } else {
             value(&self.download) != Some(0) || value(&self.upload) != Some(0)
         };
-        let clear = ui.add_enabled(enabled && reset, egui::Button::new(tr("Quitar límites"))
+        let armed = self.targets.iter().any(|t| self.auto_pause.unwrap_or(t.target) != 0);
+        let clear = ui.add_enabled(enabled && (reset || armed), egui::Button::new(tr("Quitar límites"))
             .min_size(vec2(88., CONTROL_HEIGHT)));
         if clear.clicked() {
             self.download = "0".into();
             self.upload = "0".into();
+            self.auto_pause = Some(0);
         }
     }
 
@@ -197,7 +212,9 @@ impl Editor {
         } else {
             ui.weak(tr("El perfil se comparte entre las transferencias. Usa 0 para seguirlo."));
         }
-        (self.changed().is_some(), enter)
+        self.goal_control(ui);
+        let valid = value(&self.download).is_some() && value(&self.upload).is_some();
+        (valid && (self.changed().is_some() || self.goal_changed()), enter)
     }
 }
 
@@ -273,9 +290,10 @@ impl LibraryUi {
                     download: edit.previous.download_kib.to_string(), upload: edit.previous.upload_kib.to_string(),
                     composing_download: false, composing_upload: false,
                     targets: vec![Target {
-                        name: self.nav.display_name(row).to_owned(), hash: row.info_hash.clone(), edit, live: LimitsConfig::default(),
+                        name: self.nav.display_name(row).to_owned(), hash: row.info_hash.clone(),
+                        edit, live: LimitsConfig::default(), target: 0, payload: (0, 0),
                     }],
-                    refreshed: None,
+                    refreshed: None, auto_pause: None,
                 }));
             }
             Err(error) => self.error = Some(crate::message(error)),

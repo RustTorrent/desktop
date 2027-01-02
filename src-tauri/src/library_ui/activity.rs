@@ -47,11 +47,29 @@ pub(in crate::library_ui) struct Panel {
     alternative: bool,
 }
 
-fn ratio(received: u64, sent: u64) -> String {
-    if received == 0 { return "—".to_owned(); }
+// Sort by the same hundredths we paint. Preserve the distinction between
+// a measured zero and a small positive upload shown as <0.01.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Ratio {
+    Zero,
+    BelowPrecision,
+    Hundredths(u128),
+}
+
+pub(super) fn ratio_value((received, sent): (u64, u64)) -> Option<Ratio> {
+    if received == 0 { return None; }
+    if sent == 0 { return Some(Ratio::Zero); }
     let scaled = (u128::from(sent) * 100 + u128::from(received) / 2) / u128::from(received);
-    if scaled == 0 && sent != 0 { return crate::i18n::decimal("<0.01"); }
-    crate::i18n::decimal(format_args!("{}.{:02}", scaled / 100, scaled % 100))
+    Some(if scaled == 0 { Ratio::BelowPrecision } else { Ratio::Hundredths(scaled) })
+}
+
+pub(super) fn ratio(received: u64, sent: u64) -> String {
+    match ratio_value((received, sent)) {
+        None => "—".to_owned(),
+        Some(Ratio::Zero) => crate::i18n::decimal("0.00"),
+        Some(Ratio::BelowPrecision) => crate::i18n::decimal("<0.01"),
+        Some(Ratio::Hundredths(n)) => crate::i18n::decimal(format_args!("{}.{:02}", n / 100, n % 100)),
+    }
 }
 
 fn clock(seconds: u64) -> String {

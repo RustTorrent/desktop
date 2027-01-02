@@ -92,6 +92,10 @@ mod priority_tests;
 #[cfg(test)]
 mod upload_limit_tests;
 #[cfg(test)]
+mod payload_tests;
+#[cfg(test)]
+mod share_target_tests;
+#[cfg(test)]
 mod queue_tests;
 #[cfg(test)]
 mod transfer_action_tests;
@@ -236,6 +240,11 @@ pub struct TorrentRow {
     pub(crate) fetched_bytes: u64,
     #[serde(skip)]
     pub(crate) verified_peer_bytes: u64,
+    /// Received and sent peer payload for this import, across sessions.
+    #[serde(skip)]
+    pub(crate) payload: Option<(u64, u64)>,
+    #[serde(skip)]
+    pub(crate) share_pause: queue::SharePause,
     pub total_bytes: u64,
     pub download_bps: u64,
     pub upload_bps: u64,
@@ -1006,6 +1015,8 @@ impl Engine {
                         progress_available: stats.progress_available,
                         progress_bytes: stats.progress_bytes,
                         fetched_bytes: stats.live.as_ref().map_or(0, |s| s.snapshot.fetched_bytes),
+                        payload: Some(torrent.payload_totals()),
+                        share_pause: self.queue.share_pause(torrent),
                         verified_peer_bytes: stats.live.as_ref().map_or(0, |s| s.snapshot.downloaded_and_checked_bytes),
                         total_bytes: stats.total_bytes,
                         download_bps,

@@ -48,3 +48,18 @@ jobs:
           cargo test --locked --release -p rusttorrent --bin rusttorrent --
           engine::create::
           library_ui::dialogs::creator::
+
+      - name: Test transfer ratios, automatic pause and saved totals
+        timeout-minutes: 4
+        run: >-
+          cargo test --locked --release -p rusttorrent --bin rusttorrent --
+          engine::payload_tests::
+          engine::queue::share_targets::
+          engine::share_target_tests::
+          engine::transfer_limits::
+          library_ui::appearance::fields::tests::
+          library_ui::dialogs::transfer_limits::
+          library_ui::transfer_order::
+          notices::event_tests::a_share_pause
+          notices::event_tests::public_release_notice
+          --test-threads=2

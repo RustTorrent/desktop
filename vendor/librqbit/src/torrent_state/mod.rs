@@ -6,6 +6,8 @@ mod write_failure;
 pub use manual_recheck::{ManualRecheck, RecheckFileChange, RecheckResult};
 pub mod live;
 pub mod paused;
+mod payload;
+pub(crate) use payload::PayloadTotals;
 pub mod stats;
 mod streaming;
 pub mod utils;
@@ -15,7 +17,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Weak;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
@@ -238,6 +240,8 @@ pub(crate) type TrackerObservations = Arc<RwLock<HashMap<url::Url, ObservedTrack
 pub struct ManagedTorrentShared {
     pub id: TorrentId,
     pub info_hash: Id20,
+    pub(crate) payload: PayloadTotals,
+    pub(crate) share_target: AtomicU16,
     pub(crate) ratelimits: Limits,
     pub(crate) spawner: BlockingSpawner,
     pub(crate) trackers: tokio::sync::watch::Sender<Vec<url::Url>>,
@@ -391,15 +395,28 @@ impl ManagedTorrent {
         (state.only_files.clone(), state.file_priorities.clone())
     }
 
+    /// Requested payload bytes received and payload bytes sent since the
+    /// transfer was added, including retries. Existing files contribute zero.
+    pub fn payload_totals(&self) -> (u64, u64) {
+        self.shared.payload.snapshot()
+    }
+
     pub fn rate_limits(&self) -> LimitsConfig {
         let _state = self.locked.read();
         self.shared.ratelimits.get_config()
     }
 
-    pub(crate) fn apply_rate_limits(&self, limits: LimitsConfig) {
+    /// Upload ratio in hundredths. Zero disables the rule and u16::MAX
+    /// requests a pause as soon as the selected files finish downloading.
+    pub fn share_target(&self) -> u16 {
+        self.shared.share_target.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn apply_transfer_limits(&self, limits: LimitsConfig, target: u16) {
         let _state = self.locked.write();
         self.shared.ratelimits.set_download_bps(limits.download_bps);
         self.shared.ratelimits.set_upload_bps(limits.upload_bps);
+        self.shared.share_target.store(target, Ordering::Relaxed);
     }
 
     /// Snapshot verified file byte counts without calculating rates or peer statistics.

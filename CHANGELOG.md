@@ -1,5 +1,16 @@
 # RustTorrent changelog
 
+## 0.206.0 — 2027-01-02
+
+### Share ratio and automatic pause on Windows x64
+
+- Compare **Received**, **Sent** and **Ratio** in **View → Sort by**. Hover over a transfer to see all three values. Its counters start with this version, survive a restart and clear when you remove the transfer.
+- [Set a one-time pause](README.md#share-ratio-and-automatic-pause) in **Speed limits…** for one transfer or a group. Pause when the download finishes or after the completed transfer reaches a share ratio from 0.50 to 5.00. **Resume** lets you share again.
+- Keep each transfer’s speed limits when setting a target. **Keep current** preserves individual targets during a group speed change. **Clear limits** resets both speeds and turns off automatic pausing.
+- Calculate automatic pauses from exact byte counts even if the displayed ratio rounds up. Keep sharing paused while retrying a failed save.
+- Keep drop-down menus above their dialog after switching between a single transfer and a group or reopening an attached editor.
+- Open the bell to see why a transfer paused. Update notices link to the public release on GitHub without asking for repository access.
+
 ## 0.205.0 — 2027-01-02
 
 ### Sharing original files on Windows x64

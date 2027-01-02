@@ -41,9 +41,32 @@ pub struct SerializedTorrent {
     file_priorities: FilePriorityOverrides,
     #[serde(default, skip_serializing_if = "LimitsConfig::is_unlimited")]
     ratelimits: LimitsConfig,
+    #[serde(default, skip_serializing_if = "is_zero", deserialize_with = "read_share_target")]
+    pub(crate) share_target: u16,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) payload_received: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) payload_sent: u64,
     is_paused: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     paused_for_space: bool,
+}
+
+fn is_zero<T: Default + PartialEq>(value: &T) -> bool {
+    value == &T::default()
+}
+
+pub(crate) fn valid_share_target(value: u16) -> bool {
+    matches!(value, 0..=10_000 | u16::MAX)
+}
+
+// Ignore an invalid or future rule without losing the rest of the transfer.
+fn read_share_target<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
+    Ok(serde_json::Value::deserialize(input)?
+        .as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|&n| valid_share_target(n))
+        .unwrap_or_default())
 }
 
 impl SerializedTorrent {
@@ -97,15 +120,17 @@ impl SerializedTorrent {
     }
 }
 
-// TODO: make this info_hash first, ID-second.
+/// A checkpoint updates only totals. A limits edit commits the same
+/// snapshot alongside the speed caps and the optional pause rule.
+pub(crate) struct TransferUpdate {
+    pub handle: ManagedTorrentHandle,
+    pub payload: (u64, u64),
+    pub limits: Option<(LimitsConfig, u16)>,
+}
+
 #[async_trait]
 pub trait SessionPersistenceStore: core::fmt::Debug + Send + Sync + BitVFactory {
-    async fn replace_rate_limits(&self, id: TorrentId, hash: &Id20, limits: LimitsConfig) -> anyhow::Result<()>;
-    /// Validate the complete selection and commit every rate change together.
-    /// A sequence of single-row writes can leave a partially updated session.
-    async fn replace_rate_limits_batch(&self, _rates: &[(TorrentId, Id20, LimitsConfig)]) -> anyhow::Result<()> {
-        anyhow::bail!("session store does not support atomic rate limit changes")
-    }
+    async fn replace_transfer_updates(&self, updates: &[TransferUpdate]) -> anyhow::Result<()>;
     async fn replace_pause_states(&self, states: &[(TorrentId, Id20, bool)]) -> anyhow::Result<()>;
     async fn replace_file_choices(&self, id: TorrentId, hash: &Id20, files: Option<&[usize]>, priorities: &FilePriorityOverrides) -> anyhow::Result<()>;
     async fn replace_trackers(&self, id: TorrentId, urls: Vec<String>) -> anyhow::Result<()>;

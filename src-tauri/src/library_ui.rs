@@ -2166,6 +2166,9 @@ impl LibraryUi {
                         )
                     });
                     ui.ctx().accesskit_node_builder(response.id, |node| {
+                        if columns.iter().any(|(c, _, _)| matches!(c, Sort::Received | Sort::Sent | Sort::Ratio)) {
+                            node.set_value(transfer_columns::payload_description(row));
+                        }
                         let mut description = self.verification.progress(row)
                             .unwrap_or_else(|| row_state(row).to_owned());
                         if name != row.name {
@@ -2281,6 +2284,7 @@ impl LibraryUi {
                             Sort::Upload => format!("{}/s", bytes(row.upload_bps)),
                             Sort::Size => bytes(row.total_bytes),
                             Sort::Remaining => remaining(row).map_or_else(|| "—".into(), format_remaining),
+                            Sort::Received | Sort::Sent | Sort::Ratio => transfer_columns::payload_label(col, row),
                             _ => unreachable!(),
                         };
                         cell(

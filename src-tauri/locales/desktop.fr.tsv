@@ -736,7 +736,9 @@ Los archivos descargados se conservarán.	Les fichiers téléchargés seront con
 Ver transferencias afectadas	Afficher les transferts concernés
 Abre RustTorrent para ver las novedades.	Ouvrez RustTorrent pour découvrir les nouveautés.
 Hay notificaciones sin leer.	Vous avez des notifications non lues.
-Necesitas una cuenta con acceso al repositorio privado.	Un compte ayant accès au dépôt privé est nécessaire.
+Consulta las novedades y el instalador en GitHub.	Consultez les nouveautés et le programme d’installation sur GitHub.
+Descarga completada · En pausa	Téléchargement terminé · En pause
+Ratio alcanzado · En pausa	Ratio atteint · En pause
 No se pudo conectar con rusttorrent.com. Comprueba tu conexión y vuelve a intentarlo.	Connexion à rusttorrent.com impossible. Vérifiez votre connexion et réessayez.
 El índice de versiones no está disponible. Inténtalo más tarde.	Le catalogue des versions est indisponible. Réessayez plus tard.
 El servidor devolvió datos de versión no válidos.	Le serveur a fourni des informations de version non valides.
@@ -1175,3 +1177,12 @@ Los originales se leen sin modificarlos. Cerrar esta ventana detiene el envío.	
 Detener envío	Arrêter le partage
 Empezar a compartir	Démarrer le partage
 Este torrent se está compartiendo desde el creador. Detén el envío antes de añadirlo.	Ce torrent est partagé depuis la fenêtre de création. Arrêtez le partage avant de l’ajouter.
+Totales de esta transferencia	Totaux du transfert
+Pausa automática	Pause automatique
+Desactivada	Désactivée
+Al completar	À la fin
+Se pausa una vez al terminar.	Une seule pause en fin de téléchargement.
+El ratio requiere datos recibidos de otros pares.	Le ratio exige des données reçues de pairs.
+Una pausa por descarga al terminar y alcanzar el ratio.	Une pause par transfert terminé quand le ratio est atteint.
+Elige cuándo pausar cada transferencia terminada.	Choisissez quand suspendre chaque transfert terminé.
+Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.	Une seule pause par transfert. Le ratio divise le volume envoyé par le volume reçu des pairs. La reprise se fait sans objectif.

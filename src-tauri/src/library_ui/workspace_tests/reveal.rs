@@ -29,7 +29,7 @@ async fn page_and_boundary_keys_publish_the_destination_before_moving_focus() ->
         id, info_hash: format!("{id:040x}"), name: format!("Atlas {id:02}"),
         state: "paused", manual_transfer_state: None, needs_space_review: false,
         can_locate_folder: false, queue_position: None, progress_available: true,
-        progress_bytes: 0, fetched_bytes: 0, verified_peer_bytes: 0, total_bytes: 2048,
+        progress_bytes: 0, fetched_bytes: 0, verified_peer_bytes: 0, payload: Some((0, 0)), share_pause: Default::default(), total_bytes: 2048,
         download_bps: 0, upload_bps: 0, peers: 0, seeders: 0, leechers: 0, unknown_peers: 0,
         error: None, discovery_hint: None,
     }).collect();

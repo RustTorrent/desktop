@@ -90,6 +90,7 @@ struct Observation {
     scheduled: bool,
     incident: Option<crate::diagnostics::IssueKind>,
     local_check: bool,
+    share_pause: Option<u64>,
 }
 
 struct AnnouncedRelease {
@@ -275,7 +276,7 @@ impl Notices {
         self.history.retain(|n| !matches!(n.source, NoticeSource::Release(_)));
         self.history.push_front(Notice::new(
             NoticeSource::Release(edition.release_url()), NoticeStatus::Info, title,
-            tr("Necesitas una cuenta con acceso al repositorio privado."),
+            tr("Consulta las novedades y el instalador en GitHub."),
         ));
         self.trim_history();
     }
@@ -374,17 +375,30 @@ impl Notices {
             // A retry starts another live writer even if every peer is stalled.
             // A verified peer piece proves a write succeeded in this live session.
             let writing_again = row.state == "downloading" && row.verified_peer_bytes > 0;
-            let healthy = failure.is_none() && (writing_again || row.state == "complete" || folder_rechecked);
+            let receipt = row.share_pause.last;
+            let paused = receipt.filter(|(id, _)| Some(*id) != old.share_pause);
+            let healthy = failure.is_none()
+                && (writing_again || row.state == "complete" || folder_rechecked || paused.is_some());
             let incident = if healthy { None } else { failure.or(old.incident) };
             // A short disk check can finish between tray samples. A new live
             // session has received zero bytes if the data was entirely local.
             let local_check = old.local_check && row.state != "complete" && failure.is_none();
-            next.insert(row.info_hash.clone(), Observation { scheduled, incident, local_check });
+            next.insert(row.info_hash.clone(), Observation {
+                scheduled, incident, local_check, share_pause: receipt.map(|(id, _)| id),
+            });
             let (title, status) = if let Some(kind) = failure {
                 if old.incident == failure { continue; }
                 crate::diagnostics::transfer_issue(kind);
                 (issue_message(kind), NoticeStatus::Problem)
+            } else if let Some((_, target)) = paused {
+                let reason = if target == u16::MAX {
+                    tr("Descarga completada · En pausa")
+                } else {
+                    tr("Ratio alcanzado · En pausa")
+                };
+                (reason, NoticeStatus::Info)
             } else if row.state == "complete"
+                && !row.share_pause.due(row.payload)
                 && old.scheduled
                 && (!old.local_check || row.verified_peer_bytes > 0)
             {

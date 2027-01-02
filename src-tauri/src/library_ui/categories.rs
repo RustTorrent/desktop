@@ -47,7 +47,7 @@ mod tests {
             progress_available: true,
             progress_bytes: 0,
             fetched_bytes: 0,
-            verified_peer_bytes: 0,
+            verified_peer_bytes: 0, payload: Some((0, 0)), share_pause: Default::default(),
             total_bytes: 8,
             download_bps: 0,
             upload_bps: 0,

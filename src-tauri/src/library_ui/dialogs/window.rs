@@ -558,8 +558,8 @@ impl LibraryUi {
                 Dialog::Create(_) => vec2(520., 395.),
                 Dialog::Activity(_) => vec2(500., 375.),
                 Dialog::ChooseMedia(_) => vec2(360., 230.),
-                Dialog::SpeedLimits(ref editor) if editor.grouped() => vec2(440., 330.),
-                Dialog::SpeedLimits(_) => vec2(390., 333.),
+                Dialog::SpeedLimits(ref editor) if editor.grouped() => vec2(440., 394.),
+                Dialog::SpeedLimits(_) => vec2(390., 397.),
                 Dialog::Duplicate(_) => vec2(340., 185.),
                 _ => vec2(355., 185.),
             };

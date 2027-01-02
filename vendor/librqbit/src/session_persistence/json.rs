@@ -11,7 +11,6 @@ use crate::{
     bitv::{BitV, DiskBackedBitV},
     bitv_factory::BitVFactory,
     file_info::FilePriorityOverrides,
-    limits::LimitsConfig,
     session::TorrentId,
     spawn_utils::BlockingSpawner,
     storage::filesystem::FilesystemStorageFactory,
@@ -27,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
 use tracing::{debug, trace, warn};
 
-use super::{SerializedTorrent, SessionPersistenceStore};
+use super::{SerializedTorrent, SessionPersistenceStore, TransferUpdate};
 
 #[derive(Serialize, Deserialize, Default)]
 struct SerializedSessionDatabase {
@@ -149,6 +148,7 @@ impl JsonSessionPersistenceStore {
             bail!("storages other than FilesystemStorageFactory are not supported");
         }
 
+        let (payload_received, payload_sent) = torrent.payload_totals();
         let st = SerializedTorrent {
             trackers: torrent
                 .shared()
@@ -164,6 +164,9 @@ impl JsonSessionPersistenceStore {
             only_files: torrent.only_files().clone(),
             file_priorities: torrent.file_priorities(),
             ratelimits: torrent.rate_limits(),
+            share_target: torrent.share_target(),
+            payload_received,
+            payload_sent,
             is_paused: torrent.is_paused(),
             paused_for_space: torrent.needs_space_review(),
             output_folder: torrent.shared().options.output_folder.clone(),
@@ -337,27 +340,29 @@ impl BitVFactory for JsonSessionPersistenceStore {
 
 #[async_trait]
 impl SessionPersistenceStore for JsonSessionPersistenceStore {
-    async fn replace_rate_limits(&self, id: TorrentId, hash: &Id20, limits: LimitsConfig) -> anyhow::Result<()> {
-        self.replace_rate_limits_batch(&[(id, *hash, limits)]).await
-    }
-
-    async fn replace_rate_limits_batch(&self, rates: &[(TorrentId, Id20, LimitsConfig)]) -> anyhow::Result<()> {
+    async fn replace_transfer_updates(&self, updates: &[TransferUpdate]) -> anyhow::Result<()> {
         let mut db = self.db_content.write().await;
-        let mut changes = HashMap::with_capacity(rates.len());
-        for &(id, hash, limits) in rates {
-            let record = db.torrents.get(&id).filter(|r| r.info_hash == hash).context("torrent changed")?;
-            ensure!(changes.insert(id, (record.ratelimits, limits)).is_none(), "duplicate torrent");
+        let mut previous = HashMap::with_capacity(updates.len());
+        // Validate the whole selection before mutating any saved value.
+        for update in updates {
+            let id = update.handle.id();
+            let row = db.torrents.get(&id)
+                .filter(|row| row.info_hash == update.handle.info_hash())
+                .context("torrent changed")?;
+            let old = (row.ratelimits, row.share_target, row.payload_received, row.payload_sent);
+            ensure!(previous.insert(id, old).is_none(), "duplicate torrent");
         }
-        changes.retain(|_, (previous, limits)| previous != limits);
-        if changes.is_empty() {
-            return Ok(());
-        }
-        for (&id, &(_, limits)) in &changes {
-            db.torrents.get_mut(&id).expect("record is locked").ratelimits = limits;
+        for update in updates {
+            let row = db.torrents.get_mut(&update.handle.id()).expect("record is locked");
+            (row.payload_received, row.payload_sent) = update.payload;
+            if let Some(limits) = update.limits {
+                (row.ratelimits, row.share_target) = limits;
+            }
         }
         if let Err(error) = self.flush_database(&db) {
-            for (id, (previous, _)) in changes {
-                db.torrents.get_mut(&id).expect("record is locked").ratelimits = previous;
+            for (id, old) in previous {
+                let row = db.torrents.get_mut(&id).expect("record is locked");
+                (row.ratelimits, row.share_target, row.payload_received, row.payload_sent) = old;
             }
             return Err(error);
         }

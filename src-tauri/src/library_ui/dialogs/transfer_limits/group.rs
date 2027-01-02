@@ -26,14 +26,14 @@ impl LibraryUi {
                 name: self.nav.display_name(row).to_owned(),
                 hash: row.info_hash.clone(),
                 edit,
-                live: LimitsConfig::default(),
+                live: LimitsConfig::default(), target: 0, payload: (0, 0),
             });
         }
         self.error = None;
         self.dialog = Some(Dialog::SpeedLimits(Editor {
             title: tf("{0} transferencias seleccionadas", &[&targets.len()]),
             targets,
-            refreshed: None,
+            refreshed: None, auto_pause: None,
             download: String::new(),
             upload: String::new(),
             composing_download: false,
@@ -57,9 +57,9 @@ fn preview_height(space: f32, max_rows: usize) -> f32 {
 impl Editor {
     pub(in crate::library_ui::dialogs) fn window_size(&self) -> egui::Vec2 {
         if self.grouped() {
-            vec2(582., 274. + ROW * self.targets.len().min(MAX_ROWS) as f32)
+            vec2(582., 338. + ROW * self.targets.len().min(MAX_ROWS) as f32)
         } else {
-            vec2(480., 333.)
+            vec2(480., 397.)
         }
     }
 
@@ -68,6 +68,7 @@ impl Editor {
             return None;
         }
         let (down, up) = (value(&self.download), value(&self.upload));
+        if self.goal_changed() { return Some((down, up)); }
         if down.is_none() && up.is_none() {
             return None;
         }
@@ -114,6 +115,7 @@ impl Editor {
         });
         ui.add_space(3.);
         group_notice(ui, error);
+        self.goal_control(ui);
         ui.add_space(6.);
         let remaining = (top + height - ui.next_widget_position().y - 2.).max(3. * ROW);
         let count = self.targets.len();

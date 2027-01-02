@@ -22,8 +22,15 @@ pub(in crate::library_ui) fn choice_field(
         let text = egui::WidgetText::from(value.clone());
         let height = text.clone().into_galley(ui, None, f32::INFINITY, egui::TextStyle::Button).size().y;
         align_choice_contents(ui, inset, height);
+        let parent = ui.layer_id();
         let menu = egui::ComboBox::from_id_salt(id).width(width).truncate().selected_text(text)
             .show_ui(ui, |ui| {
+                // Attached editors and their popups both use Foreground. After
+                // reattaching an editor the remembered popup can be behind
+                // its own backdrop. Keep it immediately above this dialog.
+                if parent.order == egui::Order::Foreground && parent != ui.layer_id() {
+                    ui.ctx().set_sublayer(parent, ui.layer_id());
+                }
                 let margin = ui.spacing().menu_margin.leftf();
                 ui.spacing_mut().button_padding.x = (inset - margin).max(0.);
                 ui.spacing_mut().interact_size.y = CONTROL_HEIGHT;
@@ -340,6 +347,58 @@ pub(in crate::library_ui) fn search_field_with_bottom_inset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopened_modal_choices_paint_and_receive_clicks_above_the_dialog() {
+        use egui::{Event, Modifiers, PointerButton};
+        let ctx = egui::Context::default();
+        let modal = Id::new("limits");
+        let mut selected = false;
+        let mut draw = |visible: bool, events| {
+            let mut field = Rect::NOTHING;
+            let mut choice = None;
+            let _ = ctx.run(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(680., 470.))),
+                events, ..Default::default()
+            }, |ctx| {
+                if visible {
+                    egui::Modal::new(modal).show(ctx, |ui| {
+                        ui.set_min_size(vec2(430., 340.));
+                        let label = if selected { "1.00" } else { "Off" };
+                        field = choice_field(ui, "pause", "Pause", label, 175., 10., |ui| {
+                            for value in [false, true] {
+                                let name = if value { "1.00" } else { "Off" };
+                                let row = ui.selectable_value(&mut selected, value, name);
+                                if row.clicked() {
+                                    ui.close();
+                                }
+                                if value != selected {
+                                    choice = Some((ui.layer_id(), row.rect.center()));
+                                }
+                            }
+                        }).rect;
+                    });
+                }
+            });
+            (field.center(), choice, selected)
+        };
+        let press = |pos, pressed| vec![Event::PointerMoved(pos), Event::PointerButton {
+            pos, pressed, button: PointerButton::Primary, modifiers: Modifiers::NONE,
+        }];
+        for next in [true, false, true] {
+            draw(false, vec![]);
+            draw(true, vec![]);
+            let field = draw(true, vec![]).0;
+            draw(true, press(field, true));
+            draw(true, press(field, false));
+            draw(true, vec![]);
+            let (popup, pos) = draw(true, vec![]).1.unwrap();
+            assert!(ctx.memory(|m| m.area_rect(modal)).unwrap().contains(pos));
+            assert_eq!(ctx.layer_id_at(pos), Some(popup));
+            draw(true, press(pos, true));
+            assert_eq!(draw(true, press(pos, false)).2, next);
+        }
+    }
 
     #[test]
     fn search_menu_and_both_footer_buttons_share_geometry() {

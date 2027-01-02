@@ -20,6 +20,8 @@ use crate::space_wait::{DirectoryId, Probe, WaitKey};
 
 #[cfg(test)]
 mod resume_tests;
+mod share_targets;
+pub(crate) use share_targets::SharePause;
 
 const GROUP_TORRENT_ERROR: &str = "La transferencia está en estado de error. Usa Reintentar.";
 
@@ -209,6 +211,8 @@ pub(super) struct DownloadQueue {
     unrestricted: RwLock<Unrestricted>,
     pending: AtomicBool,
     retrying: AtomicBool,
+    share_retrying: AtomicBool,
+    receipts: RwLock<share_targets::Receipts>,
     pub(super) cancel: CancellationToken,
 }
 
@@ -337,6 +341,8 @@ impl DownloadQueue {
             write_failed: AtomicBool::new(false),
             pending: AtomicBool::new(false),
             retrying: AtomicBool::new(false),
+            share_retrying: AtomicBool::new(false),
+            receipts: Default::default(),
             cancel: CancellationToken::new(),
         })
     }
@@ -413,6 +419,8 @@ impl DownloadQueue {
         let session = Arc::downgrade(session);
         let cancel = self.cancel.clone();
         tokio::spawn(async move {
+            let mut sharing = share_targets::Scheduler::default();
+            let mut checkpoint = Instant::now();
             loop {
                 tokio::select! {
                     _ = cancel.cancelled() => break,
@@ -421,7 +429,14 @@ impl DownloadQueue {
                 let (Some(queue), Some(session)) = (weak_queue.upgrade(), session.upgrade()) else {
                     break;
                 };
-                if !queue.pending.load(Ordering::Acquire)
+                if checkpoint.elapsed() >= Duration::from_secs(30) {
+                    if session.checkpoint_payload_totals().await.is_err() {
+                        crate::diagnostics::operation_failed();
+                    }
+                    checkpoint = Instant::now();
+                }
+                let check_goals = sharing.due(&session);
+                if !check_goals && !queue.pending.load(Ordering::Acquire)
                     && !queue.retrying.load(Ordering::Acquire)
                     && queue.policy().is_none_or(|p| p.limit == 0)
                 {
@@ -430,6 +445,16 @@ impl DownloadQueue {
                 let _lock = mutations.lock().await;
                 if cancel.is_cancelled() {
                     break;
+                }
+                if check_goals {
+                    let failed = sharing.apply(&queue, &session).await.is_err();
+                    if !queue.share_retrying.swap(failed, Ordering::AcqRel) && failed {
+                        crate::diagnostics::queue_update_failed();
+                    }
+                    if failed && queue.write_failed.load(Ordering::Acquire) {
+                        // Retry on the next tick instead of repeating the same failed write.
+                        continue;
+                    }
                 }
                 queue.reconcile_with_retry(&session, true).await;
             }
@@ -1002,7 +1027,7 @@ impl Engine {
     }
 
     pub(crate) fn queue_retrying(&self) -> bool {
-        self.queue.retrying.load(Ordering::Acquire)
+        self.queue.retrying.load(Ordering::Acquire) || self.queue.share_retrying.load(Ordering::Acquire)
     }
 
     pub(crate) fn queue_limit(&self) -> u16 {

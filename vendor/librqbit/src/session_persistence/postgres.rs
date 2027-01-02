@@ -10,7 +10,7 @@ use librqbit_core::{Id20, spawn_utils::spawn};
 use sqlx::{Pool, Postgres};
 use tracing::debug_span;
 
-use super::{SerializedTorrent, SessionPersistenceStore};
+use super::{SerializedTorrent, SessionPersistenceStore, TransferUpdate, valid_share_target};
 
 #[derive(Debug)]
 pub struct PostgresSessionStorage {
@@ -27,6 +27,9 @@ struct TorrentsTableRecord {
     only_files: Option<Vec<i32>>,
     file_priorities: String,
     ratelimits: String,
+    share_target: i32,
+    payload_received: String,
+    payload_sent: String,
     is_paused: bool,
     paused_for_space: bool,
 }
@@ -50,6 +53,11 @@ impl TorrentsTableRecord {
                 paused_for_space: self.paused_for_space,
                 file_priorities: serde_json::from_str(&self.file_priorities).ok()?,
                 ratelimits: serde_json::from_str(&self.ratelimits).ok()?,
+                share_target: u16::try_from(self.share_target).ok()
+                    .filter(|&n| valid_share_target(n))
+                    .unwrap_or_default(),
+                payload_received: self.payload_received.parse().unwrap_or_default(),
+                payload_sent: self.payload_sent.parse().unwrap_or_default(),
             },
         ))
     }
@@ -92,6 +100,10 @@ impl PostgresSessionStorage {
         exec!("ALTER TABLE torrents ADD COLUMN IF NOT EXISTS file_priorities TEXT NOT NULL DEFAULT '{}'");
         exec!("ALTER TABLE torrents ADD COLUMN IF NOT EXISTS ratelimits TEXT NOT NULL DEFAULT '{}'");
         exec!("ALTER TABLE torrents ADD COLUMN IF NOT EXISTS paused_for_space BOOLEAN NOT NULL DEFAULT FALSE");
+        exec!("ALTER TABLE torrents ADD COLUMN IF NOT EXISTS share_target INTEGER NOT NULL DEFAULT 0");
+        // Decimal strings preserve the full unsigned range without a signed BIGINT cast.
+        exec!("ALTER TABLE torrents ADD COLUMN IF NOT EXISTS payload_received TEXT NOT NULL DEFAULT '0'");
+        exec!("ALTER TABLE torrents ADD COLUMN IF NOT EXISTS payload_sent TEXT NOT NULL DEFAULT '0'");
 
         Ok(Self { pool })
     }
@@ -99,14 +111,26 @@ impl PostgresSessionStorage {
 
 #[async_trait::async_trait]
 impl SessionPersistenceStore for PostgresSessionStorage {
-    async fn replace_rate_limits(&self, id: TorrentId, hash: &Id20, limits: crate::limits::LimitsConfig) -> anyhow::Result<()> {
-        let result = sqlx::query("UPDATE torrents SET ratelimits = $1 WHERE id = $2 AND info_hash = $3")
-            .bind(serde_json::to_string(&limits)?)
-            .bind::<i32>(id.try_into()?)
-            .bind(&hash.0[..])
-            .execute(&self.pool)
+    async fn replace_transfer_updates(&self, updates: &[TransferUpdate]) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for update in updates {
+            let limits = update.limits.map(|(rates, _)| serde_json::to_string(&rates)).transpose()?;
+            let result = sqlx::query(
+                "UPDATE torrents SET payload_received = $1, payload_sent = $2,
+                 ratelimits = COALESCE($3, ratelimits), share_target = COALESCE($4, share_target)
+                 WHERE id = $5 AND info_hash = $6"
+            )
+            .bind(update.payload.0.to_string())
+            .bind(update.payload.1.to_string())
+            .bind(limits)
+            .bind(update.limits.map(|(_, target)| i32::from(target)))
+            .bind::<i32>(update.handle.id().try_into()?)
+            .bind(&update.handle.info_hash().0[..])
+            .execute(&mut *tx)
             .await?;
-        anyhow::ensure!(result.rows_affected() == 1, "torrent changed");
+            anyhow::ensure!(result.rows_affected() == 1, "torrent changed");
+        }
+        tx.commit().await?;
         Ok(())
     }
 

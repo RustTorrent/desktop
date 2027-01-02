@@ -736,7 +736,9 @@ Los archivos descargados se conservarán.	Downloaded files will be kept.
 Ver transferencias afectadas	Show affected transfers
 Abre RustTorrent para ver las novedades.	Open RustTorrent to see what’s new.
 Hay notificaciones sin leer.	You have unread notifications.
-Necesitas una cuenta con acceso al repositorio privado.	An account with access to the private repository is required.
+Consulta las novedades y el instalador en GitHub.	See release notes and the installer on GitHub.
+Descarga completada · En pausa	Download complete · Paused
+Ratio alcanzado · En pausa	Ratio reached · Paused
 No se pudo conectar con rusttorrent.com. Comprueba tu conexión y vuelve a intentarlo.	Couldn’t reach rusttorrent.com. Check your connection and try again.
 El índice de versiones no está disponible. Inténtalo más tarde.	The release index is unavailable. Try again later.
 El servidor devolvió datos de versión no válidos.	The server returned invalid release information.
@@ -1175,3 +1177,12 @@ Los originales se leen sin modificarlos. Cerrar esta ventana detiene el envío.	
 Detener envío	Stop sharing
 Empezar a compartir	Start sharing
 Este torrent se está compartiendo desde el creador. Detén el envío antes de añadirlo.	This torrent is being shared from the creator. Stop sharing before adding it.
+Totales de esta transferencia	Transfer totals
+Pausa automática	Auto pause
+Desactivada	Off
+Al completar	On completion
+Se pausa una vez al terminar.	Pauses once when the download finishes.
+El ratio requiere datos recibidos de otros pares.	The ratio needs data received from peers.
+Una pausa por descarga al terminar y alcanzar el ratio.	Pauses each download once when complete and at the chosen ratio.
+Elige cuándo pausar cada transferencia terminada.	Choose when to pause each completed transfer.
+Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.	Applies once per transfer. The ratio is bytes sent divided by bytes received from peers. Resume continues without a target.

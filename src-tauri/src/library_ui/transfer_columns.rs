@@ -29,7 +29,7 @@ pub(super) fn layout(
     };
     let state = STATES.iter().map(|&key| measure(translate(key), ROW_FONT) + 17.).fold(0., f32::max);
     let progress = measure(translate("Sin verificar"), 12.) + 17.;
-    let mut columns = Vec::with_capacity(11);
+    let mut columns = Vec::with_capacity(14);
     columns.push(column(Sort::Name, MIN_NAME));
     if queue {
         columns.push(column(Sort::Queue, 52.));
@@ -48,6 +48,8 @@ pub(super) fn layout(
     let optional = [
         (630., Sort::Size, 82.), (780., Sort::Rate, 90.),
         (950., Sort::Remaining, 77.), (1050., Sort::Upload, 90.),
+        (1150., Sort::Ratio, 68.),
+        (1340., Sort::Received, 88.), (1340., Sort::Sent, 88.),
     ];
     let mut slots = optional.iter().filter(|(threshold, ..)| width > *threshold).count();
     let pinned = optional.iter().find(|(_, sort, _)| *sort == order)
@@ -78,10 +80,28 @@ pub(super) fn layout(
     }
     // Switching between two already visible headings leaves both in place.
     columns[start..].sort_by_key(|c| match c.0 {
-        Sort::Size => 0, Sort::Rate => 1, Sort::Upload => 2, _ => 3,
+        Sort::Size => 0, Sort::Rate => 1, Sort::Upload => 2, Sort::Remaining => 3,
+        Sort::Received => 4, Sort::Sent => 5, Sort::Ratio => 6,
+        _ => unreachable!(),
     });
     columns[0].2 = name.max(0.);
     columns
+}
+
+pub(super) fn payload_label(sort: Sort, row: &TorrentRow) -> String {
+    let Some((received, sent)) = row.payload else { return "—".into() };
+    match sort {
+        Sort::Received => bytes(received),
+        Sort::Sent => bytes(sent),
+        Sort::Ratio => activity::ratio(received, sent),
+        _ => unreachable!(),
+    }
+}
+
+const TOTALS: [Sort; 3] = [Sort::Received, Sort::Sent, Sort::Ratio];
+
+pub(super) fn payload_description(row: &TorrentRow) -> String {
+    TOTALS.map(|col| format!("{} {}", tr(col.key()), payload_label(col, row))).join(" · ")
 }
 
 pub(super) fn summary(ui: &mut Ui, row: &TorrentRow, name: &str, columns: &[(Sort, &'static str, f32)]) {
@@ -109,6 +129,26 @@ pub(super) fn summary(ui: &mut Ui, row: &TorrentRow, name: &str, columns: &[(Sor
                     ui.end_row();
                 }
             }
+        });
+    }
+    if row.payload.is_some() {
+        ui.separator();
+        ui.strong(tr("Totales de esta transferencia"));
+        if row.share_pause.target != 0 {
+            let target = row.share_pause.target;
+            let goal = if target == u16::MAX { tr("Al completar").to_owned() }
+                else { format!("{} {}", tr("Ratio"), activity::ratio(100, u64::from(target))) };
+            ui.label(format!("{} · {}", tr("Pausa automática"), goal));
+        }
+        egui::Grid::new(("transfer-totals", row.id)).spacing(vec2(18., 3.)).show(ui, |ui| {
+            for col in TOTALS {
+                ui.weak(tr(col.key()));
+            }
+            ui.end_row();
+            for col in TOTALS {
+                ui.label(payload_label(col, row));
+            }
+            ui.end_row();
         });
     }
 }
@@ -187,7 +227,7 @@ mod tests {
             let translate = translator(source);
             for scale in [1., 1.25, 1.5, 2.] {
                 let ctx = Context::default();
-                for width in [652., 896., 1200.] {
+                for width in [652., 896., 1200., 1460.] {
                     let mut input = egui::RawInput {
                         screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 470.))),
                         ..Default::default()
@@ -199,7 +239,12 @@ mod tests {
                             for &(sort, _, _) in &base {
                                 assert_eq!(layout(ui, false, false, true, sort, &translate), base);
                             }
-                            for sort in [Sort::Size, Sort::Rate, Sort::Upload, Sort::Remaining] {
+                            assert_eq!(base.iter().any(|c| c.0 == Sort::Ratio), width > 1150.);
+                            for col in [Sort::Received, Sort::Sent] {
+                                assert_eq!(base.iter().any(|c| c.0 == col), width > 1340.);
+                            }
+                            for sort in [Sort::Size, Sort::Rate, Sort::Upload, Sort::Remaining,
+                                Sort::Received, Sort::Sent, Sort::Ratio] {
                                 let columns = layout(ui, false, false, true, sort, &translate);
                                 assert_eq!(columns.iter().filter(|c| c.0 == sort).count(), 1);
                                 assert!(columns[0].2 >= MIN_NAME);

@@ -361,7 +361,7 @@ mod tests {
         library.rows = (0..41).map(|id| TorrentRow {
             id, info_hash: format!("{id:040x}"), name: format!("Transfer {id}"), state: "error",
             manual_transfer_state: None, needs_space_review: false, can_locate_folder: false,
-            queue_position: None, progress_available: true, progress_bytes: 0, fetched_bytes: 0, verified_peer_bytes: 0,
+            queue_position: None, progress_available: true, progress_bytes: 0, fetched_bytes: 0, verified_peer_bytes: 0, payload: Some((0, 0)), share_pause: Default::default(),
             total_bytes: 4096, download_bps: 0, upload_bps: 0, peers: 0, seeders: 0, leechers: 0,
             unknown_peers: 0, error: Some("permission denied".into()), discovery_hint: None,
         }).collect();
@@ -448,7 +448,7 @@ mod tests {
         let mut library = LibraryUi::new();
         library.notices.lock().unwrap().history.push_front(Notice::new(
             NoticeSource::Release(url::Url::parse("https://github.com/RustTorrent/desktop/releases").unwrap()), NoticeStatus::Info,
-            tf("Versión {0} disponible", &[&"2.0.0"]), tr("Necesitas una cuenta con acceso al repositorio privado."),
+            tf("Versión {0} disponible", &[&"2.0.0"]), tr("Consulta las novedades y el instalador en GitHub."),
         ));
         let mut frame = |events| {
             ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {

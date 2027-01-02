@@ -52,6 +52,50 @@ fn release_report(version: &str) -> crate::updates::Check {
 }
 
 #[test]
+fn public_release_notice_links_directly_to_the_published_version() {
+    let profile = tempfile::tempdir().unwrap();
+    let mut report = release_report("9.0.0");
+    report.catalogue.as_mut().unwrap().as_mut().unwrap().channel = "stable".into();
+    let mut notices = Notices::default();
+    notices.record_release(profile.path(), &report, "8.0.0");
+    let notice = notices.history.front().unwrap();
+    assert_eq!(notice.name, tr("Consulta las novedades y el instalador en GitHub."));
+    assert!(matches!(&notice.source, NoticeSource::Release(url)
+        if url.as_str() == "https://github.com/RustTorrent/desktop/releases/tag/v9.0.0"));
+}
+
+#[test]
+fn a_share_pause_reports_its_cause_once_even_across_different_refresh_rates() {
+    for (target, title) in [
+        (100, tr("Ratio alcanzado · En pausa")),
+        (u16::MAX, tr("Descarga completada · En pausa")),
+    ] {
+        let mut notices = Notices::default();
+        let mut row = transfer(1, "downloading", None);
+        row.share_pause.target = target;
+        let sample = |n: &mut Notices, r: &TorrentRow| n.observe(std::slice::from_ref(r));
+        assert!(sample(&mut notices, &row).is_none());
+        row.payload = Some((8192, 8192));
+        row.state = "complete";
+        assert!(sample(&mut notices, &row).is_none());
+        row.state = "paused";
+        row.share_pause.target = 0;
+        row.share_pause.last = Some((1, target));
+        let (heading, detail) = sample(&mut notices, &row).unwrap().into_text(false);
+        assert_eq!(heading, title);
+        assert!(!detail.contains(&row.name));
+        assert!(sample(&mut notices, &row).is_none());
+        row.state = "complete";
+        assert!(sample(&mut notices, &row).is_none());
+        row.state = "paused";
+        assert!(sample(&mut notices, &row).is_none());
+        assert_eq!(notices.history.len(), 1);
+        row.share_pause.last = Some((2, target));
+        assert!(sample(&mut notices, &row).is_some());
+    }
+}
+
+#[test]
 fn release_alert_is_once_per_newer_version_and_profile() {
     let profile = tempfile::tempdir().unwrap();
     let separate = tempfile::tempdir().unwrap();
@@ -177,7 +221,7 @@ fn transfer(id: usize, state: &'static str, error: Option<&str>) -> TorrentRow {
         progress_available: true,
         progress_bytes: 0,
         fetched_bytes: 0,
-        verified_peer_bytes: 0,
+        verified_peer_bytes: 0, payload: Some((0, 0)), share_pause: Default::default(),
         total_bytes: 1024,
         download_bps: 0,
         upload_bps: 0,

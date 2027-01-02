@@ -27,7 +27,7 @@ use crate::{
     merge_streams::merge_streams,
     peer_connection::PeerConnectionOptions,
     read_buf::ReadBuf,
-    session_persistence::{SessionPersistenceStore, json::JsonSessionPersistenceStore},
+    session_persistence::{SessionPersistenceStore, TransferUpdate, json::JsonSessionPersistenceStore, valid_share_target},
     session_stats::SessionStats,
     spawn_utils::BlockingSpawner,
     storage::{
@@ -37,7 +37,7 @@ use crate::{
         ConnectionKind, ConnectionOptions, SocksProxyConfig, StreamConnector, StreamConnectorArgs,
     },
     torrent_state::{
-        ManagedTorrentHandle, ManagedTorrentLocked, ManagedTorrentOptions, ManagedTorrentState,
+        ManagedTorrentHandle, ManagedTorrentLocked, ManagedTorrentOptions, ManagedTorrentState, PayloadTotals,
         TorrentMetadata, TorrentStateLive, ObservedTracker, TrackerObservation, TrackerObservations, initializing::TorrentStateInitializing,
     },
     type_aliases::{BoxAsyncReadVectored, BoxAsyncWrite, PeerStream},
@@ -627,6 +627,8 @@ fn saved_metadata(bytes: Bytes, expected: Id20) -> anyhow::Result<InternalAddRes
 
 #[derive(Clone, Copy)]
 struct SavedTransfer {
+    payload: (u64, u64),
+    share_target: u16,
     folder_initialized: bool,
     repairing_metadata: bool,
 }
@@ -989,6 +991,8 @@ impl Session {
                                             }
                                         };
                                         let saved = SavedTransfer {
+                                            payload: (st.payload_received, st.payload_sent),
+                                            share_target: st.share_target,
                                             folder_initialized: st.output_folder_initialized,
                                             repairing_metadata: false,
                                         };
@@ -1195,6 +1199,11 @@ impl Session {
         self.stop_temporary_seeds();
         // this sucks, but hopefully will be enough
         tokio::time::sleep(Duration::from_secs(1)).await;
+        // Snapshot after peer shutdown. The temporary shutdown pause must
+        // never overwrite the saved run intent of a transfer.
+        if let Err(error) = self.checkpoint_payload_totals().await {
+            warn!(?error, "could not save transfer totals on shutdown");
+        }
     }
 
     /// Run a callback given the currently managed torrents.
@@ -1474,6 +1483,8 @@ impl Session {
                 id,
                 span,
                 info_hash,
+                payload: PayloadTotals::new(saved.map(|s| s.payload).unwrap_or_default()),
+                share_target: saved.map(|s| s.share_target).unwrap_or_default().into(),
                 ratelimits: Limits::new(opts.ratelimits),
                 trackers: tracker_updates,
                 tracker_observations,
@@ -1642,7 +1653,12 @@ impl Session {
             "saved transfer is no longer waiting for metadata");
         let record = self.persistence.as_ref().context("session is not persistent")?.get_record(id).await?;
         anyhow::ensure!(*record.info_hash() == expected_hash, "saved transfer changed");
-        let saved = SavedTransfer { folder_initialized: record.output_folder_initialized, repairing_metadata: true };
+        let saved = SavedTransfer {
+            payload: (record.payload_received, record.payload_sent),
+            share_target: record.share_target,
+            folder_initialized: record.output_folder_initialized,
+            repairing_metadata: true,
+        };
         let mut opts = record.into_repair_options(&source.trackers)?;
         opts.preferred_id = Some(id);
         opts.paused |= force_paused;
@@ -1877,20 +1893,52 @@ impl Session {
         Ok(())
     }
 
+    /// Persist all changed peer counters in one transaction. Never hold
+    /// the session database lock during I/O. The membership lock prevents an
+    /// old snapshot from reaching a reimport with the same ID and info hash.
+    pub async fn checkpoint_payload_totals(&self) -> anyhow::Result<()> {
+        if self.persistence.is_none() {
+            return Ok(());
+        }
+        let _edit = self.membership_edit.lock().await;
+        let updates = self.with_torrents(|entries| {
+            entries.filter_map(|(_, handle)| {
+                let payload = handle.shared().payload.pending()?;
+                Some(TransferUpdate { handle: handle.clone(), payload, limits: None })
+            }).collect()
+        });
+        self.commit_transfer_updates(updates).await
+    }
+
+    // The caller holds membership_edit through publication. On error or
+    // cancellation leave all dirty snapshots eligible for the next pass.
+    async fn commit_transfer_updates(&self, updates: Vec<TransferUpdate>) -> anyhow::Result<()> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+        if let Some(store) = &self.persistence {
+            store.replace_transfer_updates(&updates).await?;
+        }
+        for update in updates {
+            update.handle.shared().payload.committed(update.payload);
+            if let Some((rates, target)) = update.limits {
+                update.handle.apply_transfer_limits(rates, target);
+            }
+        }
+        Ok(())
+    }
+
     pub async fn replace_rate_limits(
         &self,
         handle: &ManagedTorrentHandle,
         limits: LimitsConfig,
     ) -> anyhow::Result<()> {
-        let _edit = self.membership_edit.lock().await;
-        anyhow::ensure!(self.get(handle.id().into()).is_some_and(|current| Arc::ptr_eq(handle, &current)), "torrent changed");
-        if handle.rate_limits() != limits {
-            if let Some(store) = &self.persistence {
-                store.replace_rate_limits(handle.id(), &handle.info_hash(), limits).await?;
-            }
-            handle.apply_rate_limits(limits);
-        }
-        Ok(())
+        self.replace_transfer_limits_batch(
+            std::slice::from_ref(handle),
+            Some(limits.download_bps.map_or(0, NonZeroU32::get)),
+            Some(limits.upload_bps.map_or(0, NonZeroU32::get)),
+            None,
+        ).await
     }
 
     /// Apply a common per-torrent rate in bytes/s. None keeps that direction's
@@ -1901,34 +1949,44 @@ impl Session {
         download_bps: Option<u32>,
         upload_bps: Option<u32>,
     ) -> anyhow::Result<()> {
+        self.replace_transfer_limits_batch(handles, download_bps, upload_bps, None).await
+    }
+
+    /// Change rates and the share target atomically. None keeps a live value.
+    /// The target is zero (off), a ratio in hundredths, or u16::MAX (on completion).
+    pub async fn replace_transfer_limits_batch(
+        &self,
+        handles: &[ManagedTorrentHandle],
+        download_bps: Option<u32>,
+        upload_bps: Option<u32>,
+        target: Option<u16>,
+    ) -> anyhow::Result<()> {
         anyhow::ensure!(download_bps.into_iter().chain(upload_bps).all(|rate| rate <= 1_000_000_000),
             "rate exceeds the limiter's nanosecond resolution");
-        // Single edits, removal and reimport take the same lock. Keep the
-        // checked identities and the unedited rates stable through publication.
+        anyhow::ensure!(target.is_none_or(valid_share_target), "invalid share target");
         let _edit = self.membership_edit.lock().await;
-        let mut rates = Vec::with_capacity(handles.len());
-        let mut changed = false;
+        let mut seen = HashSet::with_capacity(handles.len());
+        let mut updates = Vec::new();
         for handle in handles {
             anyhow::ensure!(self.get(handle.id().into()).is_some_and(|current| Arc::ptr_eq(handle, &current)),
                 "torrent changed");
+            anyhow::ensure!(seen.insert(handle.id()), "duplicate torrent");
             let live = handle.rate_limits();
+            let previous = handle.share_target();
             let next = LimitsConfig {
                 download_bps: download_bps.map(NonZeroU32::new).unwrap_or(live.download_bps),
                 upload_bps: upload_bps.map(NonZeroU32::new).unwrap_or(live.upload_bps),
             };
-            changed |= next != live;
-            rates.push((handle.id(), handle.info_hash(), next));
+            let rule = target.unwrap_or(previous);
+            if next != live || rule != previous {
+                updates.push(TransferUpdate {
+                    handle: handle.clone(),
+                    payload: handle.payload_totals(),
+                    limits: Some((next, rule)),
+                });
+            }
         }
-        if !changed {
-            return Ok(());
-        }
-        if let Some(store) = &self.persistence {
-            store.replace_rate_limits_batch(&rates).await?;
-        }
-        for (handle, (_, _, limits)) in handles.iter().zip(rates) {
-            handle.apply_rate_limits(limits);
-        }
-        Ok(())
+        self.commit_transfer_updates(updates).await
     }
 
     pub async fn replace_file_priorities(

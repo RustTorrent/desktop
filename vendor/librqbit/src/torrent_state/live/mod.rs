@@ -1211,6 +1211,7 @@ impl PeerConnectionHandler for &'_ PeerHandler {
     }
 
     fn on_uploaded_bytes(&self, bytes: u32) {
+        self.state.shared.payload.sent(u64::from(bytes));
         self.counters
             .uploaded_bytes
             .fetch_add(bytes as u64, Ordering::Relaxed);
@@ -1881,6 +1882,8 @@ impl PeerHandler {
             return Ok(());
         }
 
+        // Only expected peer data belongs in the transfer and session totals.
+        self.state.shared.payload.received(piece.len() as u64);
         // This one is used to calculate download speed.
         self.state
             .stats
