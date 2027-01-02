@@ -1,3 +1,4 @@
+mod activity;
 mod appearance;
 pub(crate) use appearance::{ListFocus, down_from_search, file_search_hint, list_key_target, search_field, select_search_text};
 mod bandwidth;
@@ -1472,6 +1473,8 @@ impl LibraryUi {
                 self.new_magnet(String::new());
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma)) {
                 self.settings(d);
+            } else if !egui::Popup::is_any_open(ctx) && activity::shortcut(ctx) {
+                self.open_session_activity();
             } else if !ctx.wants_keyboard_input() && !egui::Popup::is_any_open(ctx) {
                 if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Delete)) {
                     self.remove(ctx, d);
@@ -1885,6 +1888,9 @@ impl LibraryUi {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if activity::status_button(ui, self.library_active() && !self.guide.active()).clicked() {
+                    self.open_session_activity();
+                }
                 let down = self
                     .rows
                     .iter()

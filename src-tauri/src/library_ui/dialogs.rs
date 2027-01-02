@@ -240,6 +240,7 @@ pub(super) enum Dialog {
     Remove(super::removal::RemovalDialog),
     Move(MoveReview),
     Share(ShareDialog),
+    Activity(super::activity::Panel),
     Scenes(super::saved_scenes::Browser),
     ChooseMedia(super::media_playback::Review),
     SpeedLimits(transfer_limits::Editor),
@@ -517,7 +518,7 @@ impl LibraryUi {
             ctx.screen_rect().height() - 115.
         };
         let tracker_page = matches!(dialog, Dialog::Trackers { .. });
-        let immediate_choice = matches!(dialog, Dialog::Scenes(_) | Dialog::ChooseMedia(_));
+        let read_only = matches!(dialog, Dialog::Activity(_) | Dialog::Scenes(_) | Dialog::ChooseMedia(_));
         let move_file_list = matches!(dialog, Dialog::Move(review) if review.browsing());
         let live_files = matches!(&*dialog, Dialog::Files { target, .. } if target.resolve(&d.engine).is_ok());
         let draft_space = if let Dialog::Files { target, selection } = dialog && live_files {
@@ -551,6 +552,10 @@ impl LibraryUi {
         let settings_page = matches!(dialog, Dialog::Settings(_));
         let mut body = |ui: &mut Ui| {
             ui.add_enabled_ui(!self.busy, |ui| match &mut *dialog {
+                Dialog::Activity(panel) => {
+                    let height = if detached { body_height } else { body_height.min(356.) };
+                    panel.body(ui, &d.engine, height);
+                }
                 Dialog::ChooseMedia(review) => {
                     let list_height = if detached { body_height } else { body_height.min(review.picker.window_height() - 115.) };
                     if let Some(index) = review.controls(ui, d, list_height, opening) {
@@ -785,11 +790,11 @@ impl LibraryUi {
             if let Dialog::Magnet { draft, .. } = dialog {
                 draft.show_search(ui, self.busy);
             }
-            if !settings_page && !group_limits && let Some(e) = &self.error {
+            if !settings_page && !group_limits && !matches!(dialog, Dialog::Activity(_)) && let Some(e) = &self.error {
                 crate::library_ui::notifications::action_error(ui, e);
             }
         };
-        if settings_page || move_file_list || immediate_choice {
+        if settings_page || move_file_list || read_only {
             body(ui);
         } else {
             ScrollArea::vertical()
@@ -816,9 +821,13 @@ impl LibraryUi {
         }
         ui.add_space(5.);
         ui.separator();
-        if immediate_choice {
+        if read_only {
             return ui.allocate_ui_with_layout(vec2(ui.available_width(), CONTROL_HEIGHT), Layout::right_to_left(Align::Center), |ui| {
-                ui.add_enabled(can_cancel, egui::Button::new(tr("Cerrar")).min_size(vec2(80., CONTROL_HEIGHT))).clicked()
+                let close = ui.add_enabled(can_cancel, egui::Button::new(tr("Cerrar")).min_size(vec2(80., CONTROL_HEIGHT)));
+                if let Dialog::Activity(panel) = &*dialog {
+                    panel.footer(ui);
+                }
+                close.clicked()
             }).inner;
         }
         if matches!(dialog, Dialog::Share(_)) {
@@ -993,7 +1002,7 @@ impl LibraryUi {
                         closed = self.save_library_name(d, editor);
                     }
                 }
-                Dialog::Scenes(_) | Dialog::ChooseMedia(_) => unreachable!("the chosen row starts playback"),
+                Dialog::Activity(_) | Dialog::Scenes(_) | Dialog::ChooseMedia(_) => unreachable!("read-only footer"),
                 Dialog::Duplicate(_) => unreachable!("duplicate imports have their own actions"),
                 Dialog::Category(editor) => {
                     self.category_action(super::navigation::NavAction::Assign(editor.edit()), d);

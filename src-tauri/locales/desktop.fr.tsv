@@ -1099,3 +1099,17 @@ Info hash copiado	Info hash copié
 Ubicación copiada	Emplacement copié
 No se pudo abrir la carpeta en el Explorador. Comprueba la ubicación y los permisos.	Impossible d’ouvrir le dossier dans l’Explorateur. Vérifiez son emplacement et les autorisations.
 El Explorador no pudo abrir esta ruta larga. Prueba con una carpeta de descarga más cercana a la raíz de la unidad.	L’Explorateur n’a pas pu ouvrir ce chemin long. Choisissez un dossier de téléchargement plus proche de la racine du lecteur.
+Actividad de la sesión	Activité de la session
+Ratio	Ratio
+Duración	Durée
+Datos recibidos de otros pares, incluidos los reintentos.	Données reçues des pairs, y compris les retransmissions.
+Datos enviados a otros pares desde que abriste RustTorrent.	Données envoyées aux pairs depuis l’ouverture de RustTorrent.
+Enviado dividido entre recibido. Sin datos recibidos, el ratio no está definido.	Volume envoyé divisé par le volume reçu. Le ratio est indéfini tant que rien n’a été reçu.
+Datos de todas las transferencias. El historial se borra al salir.	Toutes les activités de la session. L’historique est effacé à la fermeture de RustTorrent.
+Pico	Pic
+Límite	Limite
+Sin muestras	Aucune mesure
+Actividad por segundo	Activité par seconde
+Usa las flechas para consultar otro instante y Fin para volver al presente.	Utilisez les flèches pour parcourir les mesures et Fin pour revenir au présent.
+Hace {0}	Il y a {0}
+Sin tráfico en esta sesión	Aucun trafic pour cette session

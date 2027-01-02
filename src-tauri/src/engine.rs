@@ -33,6 +33,8 @@ mod duplicate;
 pub(crate) use duplicate::DuplicateImport;
 mod metainfo_recovery;
 pub(crate) use metainfo_recovery::MissingMetainfo;
+mod traffic;
+pub(crate) use traffic::{TrafficSample, TrafficSnapshot};
 mod transfer_limits;
 pub(crate) use transfer_limits::TransferLimitEdit;
 pub(crate) mod health;
@@ -515,6 +517,7 @@ pub struct Engine {
     state_dir: PathBuf,
     folders: Arc<Folders>,
     session: Arc<Session>,
+    traffic: traffic::TrafficHistory,
     media: OnceCell<MediaServer>,
     mutations: Arc<Mutex<()>>,
     selection_revision: AtomicU64,
@@ -654,6 +657,7 @@ impl Engine {
         let session = Session::new_with_opts(downloads, options)
             .await
             .context("No se pudo abrir la sesión de RustTorrent.")?;
+        let traffic = traffic::TrafficHistory::start(&session, queue.cancel.clone());
         let restored = session.with_torrents(|torrents| {
             let mut restored = Vec::new();
             for (_, handle) in torrents {
@@ -677,6 +681,7 @@ impl Engine {
             state_dir: state,
             folders,
             session,
+            traffic,
             media: OnceCell::new(),
             mutations,
             bandwidth_edits: Mutex::new(0),

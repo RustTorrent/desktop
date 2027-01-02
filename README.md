@@ -69,6 +69,14 @@ Press **F1** for a guided tour of the library or player.
 
 Windows can turn off your display while you watch a film without touching the mouse. RustTorrent asks Windows to keep the screen on while a local video advances. Pause or minimize the player to release the request. To check it, right-click the picture and look for **Prevent sleep** in **Playback statistics**. You can turn it off under **Settings → Playback → Keep the screen on**.
 
+### Check traffic for this session
+
+Click the chart beside the transfer speeds or press **Ctrl+I** in the library. **Session activity** shows up to 1, 5 or 15 minutes of traffic. The download and upload graphs share the same timeline. Each has its own peak and shows the current global limit. Detach the panel to watch both while you work in the library.
+
+Point at a graph to read both speeds at the same instant. With the graph focused, use **←** or **→** to move one second, add **Shift** to move ten seconds, or press **End** to return to live readings. A gap means there was no measurement.
+
+**Received** and **Sent** count file data exchanged with peers since launch, including retries and transfers you have removed. Checking existing files on disk adds nothing. **Ratio** divides bytes sent by bytes received. A dash means nothing has been received yet. The history stays in memory and clears when RustTorrent exits.
+
 | To do this | In RustTorrent |
 | --- | --- |
 | Open the download folder | Focus one transfer and press **Ctrl+Enter**. |

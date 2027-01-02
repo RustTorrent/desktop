@@ -134,6 +134,7 @@ impl Dialog {
             Self::Files { .. } => tr("Elegir archivos"),
             Self::Move(_) => tr("Trasladar descarga"),
             Self::Share(_) => tr("Compartir transferencia"),
+            Self::Activity(_) => tr("Actividad de la sesión"),
             Self::Scenes(_) => tr("Escenas guardadas"),
             Self::ChooseMedia(_) => tr("Elegir qué reproducir"),
             Self::SpeedLimits(_) => tr("Límites de velocidad"),
@@ -178,6 +179,7 @@ impl Dialog {
             Self::Move(review) => vec2(600., review.window_height()),
             Self::Share(share) => vec2(510., if share.snapshot.tracker_count() > 0 { 248. } else { 190. }),
             Self::SpeedLimits(editor) => editor.window_size(),
+            Self::Activity(_) => vec2(690., 460.),
             Self::Scenes(browser) => vec2(560., browser.window_height()),
             Self::ChooseMedia(review) => vec2(550., review.picker.window_height()),
             Self::Remove(removal) if removal.single_name().is_some() => vec2(600., 278.),
@@ -188,6 +190,7 @@ impl Dialog {
 
     fn same_editor(&self, other: &Self) -> bool {
         match (self, other) {
+            (Self::Activity(_), Self::Activity(_)) => true,
             (Self::Settings(_), Self::Settings(_)) => true,
             (Self::Rename(a), Self::Rename(b)) => a.target.same_instance(&b.target),
             (
@@ -550,6 +553,7 @@ impl LibraryUi {
                 Dialog::Move(_) => vec2(360., 222.),
                 Dialog::Rename(_) => vec2(395., 244.),
                 Dialog::Share(_) => vec2(360., 190.),
+                Dialog::Activity(_) => vec2(500., 375.),
                 Dialog::ChooseMedia(_) => vec2(360., 230.),
                 Dialog::SpeedLimits(ref editor) if editor.grouped() => vec2(440., 330.),
                 Dialog::SpeedLimits(_) => vec2(390., 333.),
@@ -642,6 +646,7 @@ impl LibraryUi {
                 Dialog::Trackers { .. } => 640.,
                 Dialog::Share(_) => 480.,
                 Dialog::Rename(_) => 460.,
+                Dialog::Activity(_) => 660.,
                 Dialog::ChooseMedia(_) => 520.,
                 Dialog::SpeedLimits(ref editor) if editor.grouped() => 552.,
                 Dialog::SpeedLimits(_) => 430.,
@@ -775,6 +780,7 @@ impl LibraryUi {
                                 .truncate()).on_hover_text(title);
                         });
                     }
+                    Dialog::Activity(panel) => panel.header(ui, caption, opening),
                     Dialog::ChooseMedia(review) => {
                         if !detached {
                             ui.heading(RichText::new(caption).size(20.).color(colors.ink));

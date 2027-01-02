@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.203.0 — 2027-01-02
+
+### Session activity for Windows x64
+
+- Open the new traffic panel with **Ctrl+I** or the chart beside the speeds. Detach it to follow your session while using the library.
+- Inspect both directions at the same instant over 1, 5 or 15 minutes. Each graph shows its own peak and the current global limit. Gaps mark missing measurements.
+- See the active profile, uptime, received and sent payloads and share ratio. Totals include removed transfers and exclude local file checks. The graph and totals clear on exit.
+
 ## 0.202.0 — 2027-01-02
 
 ### Video playback on Windows x64

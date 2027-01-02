@@ -1099,3 +1099,17 @@ Info hash copiado	Info hash copied
 Ubicación copiada	Location copied
 No se pudo abrir la carpeta en el Explorador. Comprueba la ubicación y los permisos.	Could not open the folder in File Explorer. Check its location and permissions.
 El Explorador no pudo abrir esta ruta larga. Prueba con una carpeta de descarga más cercana a la raíz de la unidad.	File Explorer could not open this long path. Try a download folder closer to the root of the drive.
+Actividad de la sesión	Session activity
+Ratio	Ratio
+Duración	Duration
+Datos recibidos de otros pares, incluidos los reintentos.	Data received from peers, including retries.
+Datos enviados a otros pares desde que abriste RustTorrent.	Data sent to peers since you opened RustTorrent.
+Enviado dividido entre recibido. Sin datos recibidos, el ratio no está definido.	Sent divided by received. The ratio is undefined until you receive data.
+Datos de todas las transferencias. El historial se borra al salir.	All transfers in this session. History clears when you quit.
+Pico	Peak
+Límite	Limit
+Sin muestras	No samples
+Actividad por segundo	Per-second activity
+Usa las flechas para consultar otro instante y Fin para volver al presente.	Use the arrow keys to inspect another point and End to return to live data.
+Hace {0}	{0} ago
+Sin tráfico en esta sesión	No traffic this session
