@@ -21,7 +21,10 @@ enum ActivePiece {
 
 pub struct InflightPiece {
     pub peer: PeerHandle,     // Which peer "owns" this piece
-    pub started: Instant,     // When download started (for steal threshold)
+    pub started: Instant,     // When this owner reserved the piece
+    first_request: OnceLock<Instant>, // First block request written to the socket
+    received: AtomicBool,    // A block from this owner passed the request check
+    previous: Option<PeerHandle>, // Last displaced owner, if any
 }
 ```
 
@@ -90,7 +93,7 @@ QUEUED → IN_FLIGHT → VERIFYING → COMPLETED
 1. `PieceTracker::acquire_piece()`:
    - Finds a pending stream read, queued piece or slow download
    - Calls `chunks.reserve_needed_piece(p)` → clears `queue_pieces[p] = false`
-   - Sets `active[p] = Downloading(InflightPiece { peer, started: now })`
+   - Sets `active[p] = Downloading(InflightPiece { peer, started: now, .. })`
    - Returns `AcquireResult::Reserved(p)` or `AcquireResult::Stolen { piece, from_peer }`
 
 2. Chunk requesting:
@@ -117,9 +120,9 @@ IN_FLIGHT (peer A) → IN_FLIGHT (peer B)
 ```
 
 `PieceTracker::acquire_piece()` with steal logic:
-1. Finds a `Downloading` entry owned by a slow peer (elapsed ≥ threshold × avg_time)
+1. Finds a `Downloading` entry using the thresholds below. The candidate must advertise the piece.
 2. Checks that the piece is free for writing
-3. Replaces the peer and start time
+3. Records the previous peer and resets the reservation time, request clock and progress flag. A reply can arrive before cancellation reaches the old peer. The receiver checks ownership while holding the torrent read lock before counting any bytes.
 4. Returns `AcquireResult::Stolen { piece, from_peer }`
 
 Caller then:
@@ -229,7 +232,11 @@ Care must be taken when modifying state transition logic to maintain this orderi
 3. Serve the blocked piece of an older open range before speculative work. Only current streams get round-robin read-ahead. A range draining a released buffer withdraws its blocked read until its next poll.
 4. Check all downloads for a takeover at the ordinary ten-times threshold.
 5. Check queued pieces of the upcoming file, then the regular file priorities.
-6. Try taking over a download at the three-times threshold.
+6. Try taking over a download at the three-times threshold. A blocked read retains the 450 ms minimum here.
+
+An idle peer without a sample can take over a blocked read once, after two seconds with no accepted block. Time starts when the first request reaches the socket. Only a matching owner can start that clock or report progress. A first block counts even if its disk write is waiting. Reassignment closes this path for the rest of the reservation. The displaced peer must wait at least two seconds from the replacement's first request before using its own measured average to reclaim the piece.
+
+A new blocked reader wakes idle peers. A candidate that has the piece sleeps until its earliest eligible retry or the ordinary five-second check, whichever comes first. Availability changes can wake it sooner. An unsent first request gets another check without assuming any network delay.
 
 The early check looks up only the requested pieces. It leaves queued work and partial chunks intact. The caller sends cancellations after releasing the peer and torrent locks.
 

@@ -35,6 +35,7 @@ use crate::{
 
 pub trait PeerConnectionHandler {
     fn on_connected(&self, _connection_time: Duration) {}
+    fn on_first_request_sent(&self, _piece: u32) {}
     fn should_send_bitfield(&self) -> bool;
     fn serialize_bitfield_message_to_buf(&self, buf: &mut [u8]) -> anyhow::Result<usize>;
     fn on_handshake(&self, handshake: Handshake, ckind: ConnectionKind) -> anyhow::Result<()>;
@@ -391,6 +392,10 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                         .unwrap_or_default()
                 };
 
+                let first_request = match &req {
+                    WriterRequest::Message(Message::Request(block)) if block.begin == 0 => Some(block.index),
+                    _ => None,
+                };
                 let len = match req {
                     WriterRequest::Message(msg) => msg.serialize(&mut *write_buf, ext_msg_ids)?,
                     WriterRequest::UtMetadata(utm) => {
@@ -465,6 +470,9 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                 )
                 .await?;
 
+                if let Some(index) = first_request {
+                    self.handler.on_first_request_sent(index);
+                }
                 if let Some(uploaded_add) = uploaded_add {
                     self.handler.on_uploaded_bytes(uploaded_add)
                 }

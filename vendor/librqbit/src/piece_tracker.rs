@@ -12,6 +12,7 @@
 
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
+    sync::{OnceLock, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant},
 };
 
@@ -29,11 +30,61 @@ const SLOW_PEER_FACTOR: u32 = 10;
 // down to zero. Give the owner time to deliver before preempting read-ahead.
 const MIN_STREAM_TAKEOVER: Duration = Duration::from_millis(450);
 
+// A new source may only have the one piece the player needs. It cannot
+// establish a throughput average by downloading some other piece first.
+const UNANSWERED_STREAM_REQUEST: Duration = Duration::from_secs(2);
+
 /// Tracks a piece currently being downloaded.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct InflightPiece {
     pub peer: PeerHandle,
     pub started: Instant,
+    first_request: OnceLock<Instant>,
+    received: AtomicBool,
+    previous: Option<PeerHandle>,
+}
+
+impl InflightPiece {
+    // Called with a shared torrent lock. A response may arrive while the
+    // writer is completing the first write. Never clear an accepted block.
+    pub(crate) fn request_sent(&self, peer: PeerHandle) {
+        if self.peer == peer {
+            self.first_request.get_or_init(Instant::now);
+        }
+    }
+
+    pub(crate) fn block_received(&self, peer: PeerHandle) -> bool {
+        if self.peer != peer {
+            return false;
+        }
+        self.received.store(true, Ordering::Relaxed);
+        true
+    }
+
+    fn dispatch_delay(&self) -> Duration {
+        // A reservation can sit behind a rate limiter or a full writer.
+        // Recheck it later, but never count that delay against the peer.
+        let elapsed = self.first_request.get().map(Instant::elapsed).unwrap_or_default();
+        UNANSWERED_STREAM_REQUEST.saturating_sub(elapsed)
+    }
+
+    fn retry_after(&self, peer: PeerHandle, average: Option<Duration>, factor: u32) -> Option<Duration> {
+        if let Some(average) = average {
+            let limit = average.saturating_mul(factor).max(MIN_STREAM_TAKEOVER);
+            let delay = limit.saturating_sub(self.started.elapsed());
+            // The previous owner may have a fast historical average despite
+            // stalling now. Give the replacement time to send its request.
+            return Some(if self.previous == Some(peer) {
+                delay.max(self.dispatch_delay())
+            } else {
+                delay
+            });
+        }
+        if self.previous.is_some() || self.received.load(Ordering::Relaxed) {
+            return None;
+        }
+        Some(self.dispatch_delay())
+    }
 }
 
 // A hash check still owns the bytes on disk. It has no peer to disconnect,
@@ -62,6 +113,8 @@ pub enum AcquireResult {
         piece: ValidPieceIndex,
         from_peer: PeerHandle,
     },
+    /// This idle peer can help a blocked reader after this delay.
+    RetryAfter(Duration),
     /// No pieces are available for this peer.
     NoneAvailable,
 }
@@ -156,20 +209,9 @@ impl PieceTracker {
 
         // A stalled owner could otherwise keep the reader waiting for the
         // entire lookahead window. Only inspect the blocked pieces here.
-        if !req.waiting_pieces.is_empty() && let Some(average) = req.peer_avg_time {
-            let limit = average
-                .saturating_mul(SLOW_PEER_FACTOR)
-                .max(MIN_STREAM_TAKEOVER);
-            for &piece in req.waiting_pieces {
-                if let Some(owner) = self.get_inflight(piece)
-                    && owner.peer != req.peer
-                    && owner.started.elapsed() >= limit
-                    && (req.peer_has_piece)(piece)
-                    && let Some(result) = self.take_over(piece, req.peer, &req.can_steal)
-                {
-                    return result;
-                }
-            }
+        let mut retry: Option<Duration> = None;
+        if let Some(result) = self.try_waiting(&req, SLOW_PEER_FACTOR, &mut retry) {
+            return result;
         }
 
         for piece in &mut req.read_ahead {
@@ -192,11 +234,17 @@ impl PieceTracker {
             return self.reserve_piece(piece, req.peer);
         }
 
+        // At the end of the queue, a measured peer can help sooner.
+        if req.peer_avg_time.is_some()
+            && let Some(result) = self.try_waiting(&req, 3, &mut retry)
+        {
+            return result;
+        }
         if let Some(result) = self.try_steal(&req, 3) {
             return result;
         }
 
-        AcquireResult::NoneAvailable
+        retry.map_or(AcquireResult::NoneAvailable, AcquireResult::RetryAfter)
     }
 
     fn available_to_stream(&self, piece: ValidPieceIndex) -> bool {
@@ -212,9 +260,40 @@ impl PieceTracker {
             ActivePiece::Downloading(InflightPiece {
                 peer,
                 started: Instant::now(),
+                first_request: OnceLock::new(),
+                received: AtomicBool::new(false),
+                previous: None,
             }),
         );
         AcquireResult::Reserved(piece)
+    }
+
+    fn try_waiting<I, P, S>(
+        &mut self,
+        req: &AcquireRequest<I, P, S>,
+        factor: u32,
+        retry: &mut Option<Duration>,
+    ) -> Option<AcquireResult>
+    where
+        I: Iterator<Item = ValidPieceIndex>,
+        P: Fn(ValidPieceIndex) -> bool,
+        S: Fn(ValidPieceIndex) -> bool,
+    {
+        for &piece in req.waiting_pieces {
+            let Some(owner) = self.get_inflight(piece) else { continue };
+            if owner.peer == req.peer || !(req.peer_has_piece)(piece) {
+                continue;
+            }
+            let Some(delay) = owner.retry_after(req.peer, req.peer_avg_time, factor) else { continue };
+            if delay.is_zero() {
+                if let Some(result) = self.take_over(piece, req.peer, &req.can_steal) {
+                    return Some(result);
+                }
+            } else {
+                *retry = Some(retry.map_or(delay, |old| old.min(delay)));
+            }
+        }
+        None
     }
 
     /// Try to steal a piece from a slower peer.
@@ -236,7 +315,11 @@ impl PieceTracker {
             .active
             .iter()
             .filter_map(|(piece, state)| Some((piece, state.download()?)))
-            .filter(|(_, info)| info.peer != req.peer)
+            // A generic end-of-queue steal must not bypass the reader's
+            // timing rule or immediately reclaim a newly reassigned piece.
+            .filter(|(p, info)| info.peer != req.peer && !req.waiting_pieces.contains(p)
+                && (info.previous.is_none() || info.started.elapsed() >= MIN_STREAM_TAKEOVER)
+                && (info.previous != Some(req.peer) || info.dispatch_delay().is_zero()))
             .filter(|(p, _)| (req.peer_has_piece)(**p))
             .map(|(p, info)| (*p, info.started.elapsed()))
             .filter(|(_, elapsed)| *elapsed >= min_elapsed)
@@ -261,6 +344,9 @@ impl PieceTracker {
         };
         let old_peer = std::mem::replace(&mut info.peer, peer);
         info.started = Instant::now();
+        info.previous = Some(old_peer);
+        info.first_request.take();
+        *info.received.get_mut() = false;
 
         Some(AcquireResult::Stolen {
             piece,
@@ -788,6 +874,115 @@ mod tests {
         };
         owner.started -= Duration::from_secs(3);
         (tracker, pieces, make_test_file_infos(3))
+    }
+
+    fn only_source_for_wait(
+        tracker: &mut PieceTracker, files: &FileInfos, piece: ValidPieceIndex,
+        candidate: PeerHandle, average: Option<Duration>, can_write: bool,
+    ) -> AcquireResult {
+        tracker.acquire_piece(AcquireRequest {
+            peer: candidate,
+            peer_avg_time: average,
+            waiting_pieces: &[piece],
+            read_ahead: std::iter::empty(),
+            upcoming_pieces: &[],
+            file_priorities: &make_default_file_priorities(files),
+            file_infos: files,
+            peer_has_piece: |id| id == piece,
+            can_steal: |id| id == piece && can_write,
+        })
+    }
+
+    #[test]
+    fn stalled_peer_timer_counts_from_dispatch_and_cannot_bounce_between_sources() {
+        let (mut tracker, [piece, ..], files) = slow_stream();
+        // Reservation is already three seconds old. Nothing has gone out.
+        let owner = tracker.get_inflight(piece).unwrap();
+        owner.request_sent(peer(3));
+        assert!(owner.first_request.get().is_none());
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(2), None, true),
+            AcquireResult::RetryAfter(wait) if wait == UNANSWERED_STREAM_REQUEST
+        ));
+        let owner = tracker.get_inflight(piece).unwrap();
+        owner.request_sent(peer(1));
+        owner.block_received(peer(3));
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(2), None, true),
+            AcquireResult::RetryAfter(wait) if !wait.is_zero() && wait <= UNANSWERED_STREAM_REQUEST
+        ));
+        let ActivePiece::Downloading(owner) = tracker.active.get_mut(&piece).unwrap() else { unreachable!() };
+        *owner.first_request.get_mut().unwrap() -= UNANSWERED_STREAM_REQUEST;
+        owner.request_sent(peer(1)); // A later request must not restart the clock.
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(2), None, false),
+            AcquireResult::NoneAvailable
+        ));
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(2), None, true),
+            AcquireResult::Stolen { piece: id, from_peer } if id == piece && from_peer == peer(1)
+        ));
+        // Neither of the two ordinary queue checks may steal it back.
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(1), Some(Duration::ZERO), true),
+            AcquireResult::RetryAfter(_)
+        ));
+        let ActivePiece::Downloading(owner) = tracker.active.get_mut(&piece).unwrap() else { unreachable!() };
+        owner.started -= Duration::from_secs(20);
+        assert!(!owner.block_received(peer(1)));
+        assert!(!owner.received.load(Ordering::Relaxed));
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(1), Some(Duration::ZERO), true),
+            AcquireResult::RetryAfter(wait) if wait == UNANSWERED_STREAM_REQUEST
+        ));
+        let owner = tracker.get_inflight(piece).unwrap();
+        owner.request_sent(peer(2));
+        assert!(owner.block_received(peer(2)));
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(1), Some(Duration::ZERO), true),
+            AcquireResult::RetryAfter(wait) if !wait.is_zero()
+        ));
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(3), None, true),
+            AcquireResult::NoneAvailable
+        ));
+        assert!(tracker.owns_download(piece, peer(2)));
+    }
+
+    #[test]
+    fn stalled_peer_end_of_queue_keeps_the_shorter_measured_threshold() {
+        let (mut tracker, [piece, ..], files) = slow_stream();
+        let average = Some(Duration::from_secs(2));
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(2), average, true),
+            AcquireResult::RetryAfter(wait) if wait <= Duration::from_secs(3)
+        ));
+        let ActivePiece::Downloading(owner) = tracker.active.get_mut(&piece).unwrap() else { unreachable!() };
+        owner.started -= Duration::from_secs(3);
+        assert!(matches!(
+            only_source_for_wait(&mut tracker, &files, piece, peer(2), average, true),
+            AcquireResult::Stolen { from_peer, .. } if from_peer == peer(1)
+        ));
+    }
+
+    #[test]
+    fn stalled_peer_first_accepted_block_disables_an_unmeasured_takeover_before_disk_io() {
+        for received_first in [false, true] {
+            let (mut tracker, [piece, ..], files) = slow_stream();
+            let owner = tracker.get_inflight(piece).unwrap();
+            if received_first {
+                owner.block_received(peer(1));
+            }
+            owner.first_request.set(Instant::now() - UNANSWERED_STREAM_REQUEST).unwrap();
+            if !received_first {
+                owner.block_received(peer(1));
+            }
+            assert!(matches!(
+                only_source_for_wait(&mut tracker, &files, piece, peer(2), None, true),
+                AcquireResult::NoneAvailable
+            ));
+            assert!(tracker.owns_download(piece, peer(1)));
+        }
     }
 
     #[test]

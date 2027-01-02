@@ -49,9 +49,105 @@ async fn supply(peer: &mut TcpStream, index: u32, offset: u32, byte: u8) -> Resu
     Ok(())
 }
 
+// Four distinct two-block pieces and one outstanding request per connection.
+async fn two_peer_transfer(root: &Path, paused: bool) -> Result<(Engine, usize, TcpListener, TcpListener)> {
+    use sha1w::{ISha1, Sha1};
+
+    let mut info = format!(
+        "d4:infod6:lengthi{}e4:name5:a.wav12:piece lengthi{LENGTH}e6:pieces80:",
+        4 * LENGTH
+    ).into_bytes();
+    for byte in 1..=4 {
+        let mut sha = Sha1::new();
+        sha.update(&vec![byte; LENGTH as usize]);
+        info.extend(sha.finish());
+    }
+    info.extend_from_slice(b"ee");
+    let mut options = offline_options();
+    options.connect.get_or_insert_default().peer_opts.get_or_insert_default()
+        .max_request_window = Some(1);
+    let engine = Engine::with_options(
+        root.join("files"), root.join("state"), options, &Default::default(),
+    ).await?;
+    let slow = TcpListener::bind("127.0.0.1:0").await?;
+    let fast = TcpListener::bind("127.0.0.1:0").await?;
+    let peers = vec![slow.local_addr()?, fast.local_addr()?];
+    let id = engine.add_prepared(info, None, peers, paused, None).await?;
+    Ok((engine, id, slow, fast))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_yields_a_blocked_range_to_a_new_peer_without_a_speed_sample() -> Result<()> {
+    use tokio::time::{Instant, sleep, timeout_at};
+
+    const REQUEST: u8 = 6;
+    const CANCEL: u8 = 8;
+    const TARGET: u32 = 2;
+    const ONLY_TARGET: u8 = 0x80 >> TARGET;
+
+    timeout(Duration::from_secs(15), async {
+        let tmp = tempfile::tempdir()?;
+        let (engine, id, slow, fresh) = two_peer_transfer(tmp.path(), true).await?;
+        let handle = engine.handle(id)?;
+        handle.wait_until_initialized().await?;
+        let hash = handle.info_hash().as_string();
+        let (url, activity) = engine.observed_media_url(id, 0, &hash).await?;
+        let offset = u64::from(TARGET * LENGTH);
+        let end = offset + u64::from(LENGTH) - 1;
+        let response = reqwest::Client::builder().no_proxy().build()?
+            .get(url).header("Range", format!("bytes={offset}-{end}"))
+            .send().await?.error_for_status()?;
+        while activity.waiting().map(|wait| wait.offset) != Some(offset) {
+            sleep(Duration::from_millis(10)).await;
+        }
+        engine.resume_confirmed(id, &hash).await?;
+
+        // The helper gets no other work and sends no more announcements.
+        // It must recheck the silent owner without a disconnect or a speed sample.
+        let mut owner = accept_peer(&slow, ONLY_TARGET).await?;
+        expect_block(&mut owner, REQUEST, TARGET, 0).await?;
+        let started = Instant::now();
+        let mut helper = accept_peer(&fresh, ONLY_TARGET).await?;
+        timeout_at(started + Duration::from_millis(4500), async {
+            expect_block(&mut helper, REQUEST, TARGET, 0).await?;
+            // The client timestamps dispatch slightly before the socket is read.
+            assert!(started.elapsed() >= Duration::from_millis(1900), "premature handoff");
+            expect_block(&mut owner, CANCEL, TARGET, 0).await
+        }).await.context("the new source waited for the five-second idle timer")??;
+        assert!(activity.still_downloading_at(offset));
+
+        // A late, wrong block from the original connection must be ignored.
+        // Wait until it reached the wire counters before the helper sends any data.
+        supply(&mut owner, TARGET, 0, 99).await?;
+        let live = handle.live().context("missing live download")?;
+        let address = slow.local_addr()?.to_string();
+        loop {
+            let stats = live.per_peer_stats_snapshot(Default::default());
+            let old = stats.peers.get(&address).context("original peer disconnected")?;
+            if old.counters.fetched_chunks == 1 {
+                assert_eq!(old.counters.times_stolen_from_me, 1);
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 2);
+        assert_eq!(handle.payload_totals(), (0, 0));
+        supply(&mut helper, TARGET, 0, 3).await?;
+        expect_block(&mut helper, REQUEST, TARGET, BLOCK).await?;
+        assert!(!handle.file_byte_verified(0, offset));
+        supply(&mut helper, TARGET, BLOCK, 3).await?;
+        assert_eq!(&response.bytes().await?[..], &vec![3u8; LENGTH as usize][..]);
+        assert!(handle.file_byte_verified(0, offset));
+        assert_eq!(handle.payload_totals(), (u64::from(LENGTH), 0));
+        assert_eq!(handle.stats().progress_bytes, u64::from(LENGTH));
+        assert_eq!(live.stats_snapshot().peer_stats.live, 2);
+        engine.stop().await;
+        Ok(())
+    }).await?
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_blocked_reader_changes_peer_without_requesting_the_cancelled_tail() -> Result<()> {
-    use sha1w::{ISha1, Sha1};
     use tokio::time::{Instant, sleep, sleep_until};
 
     const REQUEST: u8 = 6;
@@ -59,26 +155,7 @@ async fn a_blocked_reader_changes_peer_without_requesting_the_cancelled_tail() -
 
     timeout(Duration::from_secs(20), async {
         let tmp = tempfile::tempdir()?;
-        let mut info = format!(
-            "d4:infod6:lengthi{}e4:name5:a.wav12:piece lengthi{LENGTH}e6:pieces80:",
-            4 * LENGTH
-        ).into_bytes();
-        for byte in 1..=4 {
-            let mut sha = Sha1::new();
-            sha.update(&vec![byte; LENGTH as usize]);
-            info.extend(sha.finish());
-        }
-        info.extend_from_slice(b"ee");
-        let mut options = offline_options();
-        options.connect.get_or_insert_default().peer_opts.get_or_insert_default()
-            .max_request_window = Some(1);
-        let engine = Engine::with_options(
-            tmp.path().join("files"), tmp.path().join("state"), options, &Default::default(),
-        ).await?;
-        let slow = TcpListener::bind("127.0.0.1:0").await?;
-        let fast = TcpListener::bind("127.0.0.1:0").await?;
-        let peers = vec![slow.local_addr()?, fast.local_addr()?];
-        let id = engine.add_prepared(info, None, peers, false, None).await?;
+        let (engine, id, slow, fast) = two_peer_transfer(tmp.path(), false).await?;
         let handle = engine.handle(id)?;
         let mut reader = handle.clone().stream(0).await?;
         let mut bytes = vec![0; LENGTH as usize];

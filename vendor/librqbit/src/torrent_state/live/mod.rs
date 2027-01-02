@@ -1121,6 +1121,15 @@ struct PeerHandler {
 }
 
 impl PeerConnectionHandler for &'_ PeerHandler {
+    fn on_first_request_sent(&self, index: u32) {
+        if let Some(piece) = self.state.lengths.validate_piece_index(index)
+            && let Ok(pieces) = self.state.lock_read("first block sent").get_pieces()
+            && let Some(owner) = pieces.get_inflight(piece)
+        {
+            owner.request_sent(self.addr);
+        }
+    }
+
     fn on_connected(&self, connection_time: Duration) {
         self.counters
             .outgoing_connections
@@ -1495,7 +1504,7 @@ impl PeerHandler {
     /// Serve blocked players first, then read-ahead and ordinary downloads.
     ///
     /// Returns the piece index to download, or None if no pieces are available.
-    fn acquire_next_piece(&self) -> crate::Result<Option<ValidPieceIndex>> {
+    fn acquire_next_piece(&self, idle: &mut Duration) -> crate::Result<Option<ValidPieceIndex>> {
         if self.is_choked() {
             debug!("we are choked, can't acquire piece");
             return Ok(None);
@@ -1549,6 +1558,10 @@ impl PeerHandler {
                         // Store steal info to process after releasing peer lock to avoid deadlock
                         steal_info = Some((from_peer, piece));
                         Ok(Some(piece))
+                    }
+                    AcquireResult::RetryAfter(delay) => {
+                        *idle = (*idle).min(delay);
+                        Ok(None)
                     }
                     AcquireResult::NoneAvailable => Ok(None),
                 }
@@ -1702,12 +1715,15 @@ impl PeerHandler {
             // pieces so an announcement during acquisition cannot be lost.
             let torrent_changed = self.state.new_pieces_notify.notified();
             let peer_changed = self.on_bitfield_notify.notified();
-            let wait_for_work = async move {
+            let reader_blocked = self.state.streams.reader_blocked.notified();
+            let mut idle = Duration::from_secs(5);
+            let wait_for_work = |delay| async move {
                 tokio::select! {
                     _ = torrent_changed => (),
                     _ = peer_changed => (),
+                    _ = reader_blocked => (),
                     // Reconsider slow peers even if availability hasn't changed.
-                    _ = tokio::time::sleep(Duration::from_secs(5)) => debug!("woken up by sleep timer"),
+                    _ = tokio::time::sleep(delay) => debug!("woken up by sleep timer"),
                 }
             };
             // If we have full torrent, we don't need to request more pieces.
@@ -1728,7 +1744,7 @@ impl PeerHandler {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     return Ok(());
                 } else {
-                    aframe!(wait_for_work).await;
+                    aframe!(wait_for_work(idle)).await;
                     continue;
                 }
             }
@@ -1736,11 +1752,11 @@ impl PeerHandler {
             update_interest(self, true)?;
             aframe!(self.wait_for_request_slot()).await;
 
-            let next = match self.acquire_next_piece()? {
+            let next = match self.acquire_next_piece(&mut idle)? {
                 Some(next) => next,
                 None => {
                     debug!("no pieces to request");
-                    aframe!(wait_for_work).await;
+                    aframe!(wait_for_work(idle)).await;
                     continue;
                 }
             };
@@ -1864,7 +1880,17 @@ impl PeerHandler {
             .peers
             .with_live_mut(self.addr, "inflight_requests.remove", |h| {
                 match h.remove_inflight_request(&chunk_info) {
-                    RemoveInflightRequestResult::Expected => Ok(true),
+                    RemoveInflightRequestResult::Expected => {
+                        // Mark progress before waiting for storage. Keep the
+                        // peer -> torrent lock order used during acquisition.
+                        // Ownership changes before on_steal can cancel the
+                        // previous peer's requests. Discard that late reply
+                        // before charging either transfer or session totals.
+                        Ok(self.state.lock_read("received block").get_pieces()
+                            .ok()
+                            .and_then(|pieces| pieces.get_inflight(piece_index))
+                            .is_some_and(|owner| owner.block_received(self.addr)))
+                    }
                     RemoveInflightRequestResult::LateCanceled => {
                         trace!(?piece, "peer sent us a chunk we did not ask for");
                         Ok(false)

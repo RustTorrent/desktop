@@ -76,6 +76,12 @@ Press **F1** for a guided tour of the library or player.
 
 Windows can turn off your display while you watch a film without touching the mouse. RustTorrent asks Windows to keep the screen on while a local video advances. Pause or minimize the player to release the request. To check it, right-click the picture and look for **Prevent sleep** in **Playback statistics**. You can turn it off under **Settings → Playback → Keep the screen on**.
 
+### Resume a scene when a peer stops responding
+
+If the picture stops, right-click it and choose **Playback statistics**. **View peers** shows which connected peers have the piece the player needs.
+
+Even a peer that just connected can help. If the first source sends no blocks for two seconds after the request goes out, RustTorrent can switch that piece once to a new source without a speed history. The player resumes when it has enough verified data. If nobody else has the piece, it keeps waiting. [Compare the three cases](https://rusttorrent.com/player/#peer-recovery)
+
 ### Start a video with a late index
 
 A video may need a table near the end of the file before it can show its first frame. When you open an incomplete MP4, M4A, M4B, M4V or MOV in RustTorrent, the player checks the verified header as it arrives. If it can locate the end of the media data, it can request pieces there while reading the start. The piece the player is waiting for still comes first.

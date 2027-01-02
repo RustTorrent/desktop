@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.210.0 — 2027-01-02
+
+### Recover a stalled scene on Windows x64
+
+- When playback needs a piece and the source has sent no blocks for two seconds, let a newly connected peer that offers it take over once. The new peer can help even if this is the only piece it has.
+- Start that timer when the request goes out. Time spent waiting for a local speed limit does not count. An accepted block stops the new-peer fallback, even while the disk is busy.
+- Ignore replies from the old owner after the switch, including during cancellation. Keep the current position and verify the data before playback continues. [Check which peers can help](README.md#resume-a-scene-when-a-peer-stops-responding).
+
 ## 0.209.0 — 2027-01-02
 
 ### Start playback with a late index on Windows x64

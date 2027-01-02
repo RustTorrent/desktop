@@ -84,6 +84,7 @@ impl StreamState {
 pub(crate) struct TorrentStreams {
     next_stream_id: AtomicUsize,
     streams: DashMap<StreamId, StreamState>,
+    pub(crate) reader_blocked: tokio::sync::Notify,
 }
 
 impl TorrentStreams {
@@ -125,8 +126,12 @@ impl TorrentStreams {
 
     fn register_waker(&self, stream_id: StreamId, waker: Waker) {
         if let Some(mut s) = self.streams.get_mut(&stream_id) {
-            let vm = s.value_mut();
-            vm.waker = Some(waker);
+            // A player can start waiting after a helper checked its
+            // bitfield and went idle. Re-polling the same wait is silent.
+            if s.waker.replace(waker).is_none() {
+                drop(s);
+                self.reader_blocked.notify_waiters();
+            }
         }
     }
 

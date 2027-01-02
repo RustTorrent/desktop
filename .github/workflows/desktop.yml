@@ -43,6 +43,12 @@ jobs:
           cargo test --locked --release -p rusttorrent --bin rusttorrent --
           engine::file_finder:: library_ui::file_finder:: path_search::
 
+      - name: Check playback recovery with two local peers
+        timeout-minutes: 3
+        run: |
+          cargo test --locked --release -p rusttorrent --test piece_tracker
+          cargo test --locked --release -p rusttorrent --bin rusttorrent -- engine::priority_tests::stalled_peer_ engine::priority_tests::a_blocked_reader_changes_peer_ --test-threads=1
+
       - name: Check MP4 headers, short ranges and playback priorities with a local peer
         timeout-minutes: 3
         run: >-
