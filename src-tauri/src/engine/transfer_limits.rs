@@ -93,6 +93,9 @@ impl Engine {
             ensure!(seen.insert(edit.id), CHANGED);
             handles.push(self.transfer_limit_handle(edit).context(CHANGED)?);
         }
+        if target.is_some() {
+            self.queue.settle_share_stops(&self.session, edits.iter().map(|e| (e.id, e.hash.as_str()))).await?;
+        }
         self.session.replace_transfer_limits_batch(
             &handles,
             download_kib.map(|rate| rate * 1024),

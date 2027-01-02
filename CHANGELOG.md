@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.207.1 — 2027-01-02
+
+### Resume sharing after an automatic pause on Windows x64
+
+- Recover a completed [sharing target](README.md#share-ratio-and-automatic-pause) if RustTorrent closes between saving the queue and saving the library. Choosing **Resume** now lets you keep sharing without triggering the same target a second time.
+- Preserve the targets of manually paused transfers, including when you restore missing torrent metadata. A transfer you remove and add again keeps its new rule.
+- Retry pending pauses when you exit. If RustTorrent cannot save a single **Resume** with no queue configured, the transfer stays paused and you can try again.
+
 ## 0.207.0 — 2027-01-02
 
 ### Automatic pause for new transfers on Windows x64

@@ -126,6 +126,9 @@ pub(crate) struct TransferUpdate {
     pub handle: ManagedTorrentHandle,
     pub payload: (u64, u64),
     pub limits: Option<(LimitsConfig, u16)>,
+    /// Only consuming an armed target also persists the physical pause.
+    /// A checkpoint or a manual edit must preserve the stored run intent.
+    pub save_pause: bool,
 }
 
 #[async_trait]

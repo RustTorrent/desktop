@@ -1189,6 +1189,9 @@ impl Engine {
         if !editing_selection && priority_edits.is_empty() {
             return self.files(id);
         }
+        if editing_selection {
+            self.queue.settle_share_stops(&self.session, std::iter::once((id, hash))).await?;
+        }
         ensure!(
             !editing_selection || !matches!(handle.scheduling_state().0, TorrentStatsState::Initializing { .. }),
             "Espera a que termine la verificación para cambiar la selección."
@@ -1406,8 +1409,10 @@ impl Engine {
             initial_peers: Some(peers),
             ..Default::default()
         };
+        // A removal can finish its session write before queue cleanup. Do
+        // not bind the next copy of the same torrent to the old decision.
         let previous = self.queue.policy();
-        self.queue.set_guarded_intent(&hash.as_string(), !paused, guard.as_ref().map(|(id, _)| *id))?;
+        self.queue.register_import(&hash.as_string(), !paused, guard.as_ref().map(|(id, _)| *id))?;
         let result = match self.session.add_torrent(AddTorrent::from_bytes(bytes), Some(opts)).await {
             Ok(result) => result,
             Err(error) => {
@@ -1759,6 +1764,7 @@ impl Engine {
     async fn check_local(&self, id: usize, hash: &str, source: Option<RecoverySource>, control: LocalCheckControl) -> Result<RecheckResult> {
         let admission = self.mutations.lock().await;
         let handle = self.checked_handle(id, hash)?;
+        self.queue.settle_share_stops(&self.session, std::iter::once((id, hash))).await?;
         ensure!(handle.with_state(|state| matches!(state,
             librqbit::ManagedTorrentState::Live(_) | librqbit::ManagedTorrentState::Paused(_))),
             "Esta transferencia no admite una nueva verificación en su estado actual.");
@@ -2116,6 +2122,11 @@ impl Engine {
         self.space_waits.shutdown();
         self.queue.cancel.cancel();
         let _lock = self.mutations.lock().await;
+        // The periodic writer has stopped. Give a previously blocked save
+        // one last chance before session shutdown pauses *all* transfers.
+        if self.queue.retry_share_stops(&self.session).await.is_err() {
+            crate::diagnostics::queue_update_failed();
+        }
         self.session.stop().await;
         // The writer can fail during shutdown. Sample after the peer tasks
         // stop so a substituted drive cannot be mistaken for the original

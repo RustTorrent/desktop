@@ -92,7 +92,7 @@ To change an existing transfer or a group, right-click the selection, choose **S
 - **Ratio** offers 0.50, 1.00, 1.50, 2.00, 3.00 and 5.00. If you received 2 GiB from peers, **Ratio 1.50** pauses the completed transfer after you send 3 GiB. RustTorrent checks exact byte counts about once a second. Uploads can continue between checks. A ratio target needs a positive received count.
 - For a group, **Keep current** preserves each transfer’s target. Leave a speed field blank to keep each exact rate. **Clear limits** resets both rates to the active profile and turns off automatic pausing.
 
-The target clears when it pauses the transfer. Choose **Resume** to share again without setting another target.
+An automatic pause clears the target. Choose **Resume** to keep sharing, even after restarting RustTorrent. If you pause the transfer yourself before reaching the target, it keeps the rule for when you resume.
 
 ### Check traffic for this session
 

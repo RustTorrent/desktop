@@ -117,13 +117,15 @@ impl SessionPersistenceStore for PostgresSessionStorage {
             let limits = update.limits.map(|(rates, _)| serde_json::to_string(&rates)).transpose()?;
             let result = sqlx::query(
                 "UPDATE torrents SET payload_received = $1, payload_sent = $2,
-                 ratelimits = COALESCE($3, ratelimits), share_target = COALESCE($4, share_target)
-                 WHERE id = $5 AND info_hash = $6"
+                 ratelimits = COALESCE($3, ratelimits), share_target = COALESCE($4, share_target),
+                 is_paused = is_paused OR $5
+                 WHERE id = $6 AND info_hash = $7"
             )
             .bind(update.payload.0.to_string())
             .bind(update.payload.1.to_string())
             .bind(limits)
             .bind(update.limits.map(|(_, target)| i32::from(target)))
+            .bind(update.save_pause)
             .bind::<i32>(update.handle.id().try_into()?)
             .bind(&update.handle.info_hash().0[..])
             .execute(&mut *tx)

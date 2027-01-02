@@ -349,12 +349,13 @@ impl SessionPersistenceStore for JsonSessionPersistenceStore {
             let row = db.torrents.get(&id)
                 .filter(|row| row.info_hash == update.handle.info_hash())
                 .context("torrent changed")?;
-            let old = (row.ratelimits, row.share_target, row.payload_received, row.payload_sent);
+            let old = (row.ratelimits, row.share_target, row.payload_received, row.payload_sent, row.is_paused);
             ensure!(previous.insert(id, old).is_none(), "duplicate torrent");
         }
         for update in updates {
             let row = db.torrents.get_mut(&update.handle.id()).expect("record is locked");
             (row.payload_received, row.payload_sent) = update.payload;
+            row.is_paused |= update.save_pause;
             if let Some(limits) = update.limits {
                 (row.ratelimits, row.share_target) = limits;
             }
@@ -362,7 +363,7 @@ impl SessionPersistenceStore for JsonSessionPersistenceStore {
         if let Err(error) = self.flush_database(&db) {
             for (id, old) in previous {
                 let row = db.torrents.get_mut(&id).expect("record is locked");
-                (row.ratelimits, row.share_target, row.payload_received, row.payload_sent) = old;
+                (row.ratelimits, row.share_target, row.payload_received, row.payload_sent, row.is_paused) = old;
             }
             return Err(error);
         }

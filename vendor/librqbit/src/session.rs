@@ -1908,7 +1908,12 @@ impl Session {
         let updates = self.with_torrents(|entries| {
             entries.filter_map(|(_, handle)| {
                 let payload = handle.shared().payload.pending()?;
-                Some(TransferUpdate { handle: handle.clone(), payload, limits: None })
+                Some(TransferUpdate {
+                    handle: handle.clone(),
+                    payload,
+                    limits: None,
+                    save_pause: false,
+                })
             }).collect()
         });
         self.commit_transfer_updates(updates).await
@@ -1956,6 +1961,45 @@ impl Session {
         self.replace_transfer_limits_batch(handles, download_bps, upload_bps, None).await
     }
 
+    // Callers hold membership_edit from validation through publication. The
+    // same slot and info hash may now refer to a different imported torrent.
+    fn validate_transfer_batch(&self, handles: &[ManagedTorrentHandle]) -> anyhow::Result<()> {
+        let mut seen = HashSet::with_capacity(handles.len());
+        let db = self.db.read();
+        for handle in handles {
+            anyhow::ensure!(
+                db.torrents.get(&handle.id()).is_some_and(|current| Arc::ptr_eq(handle, current)),
+                "torrent changed"
+            );
+            anyhow::ensure!(seen.insert(handle.id()), "duplicate torrent");
+        }
+        Ok(())
+    }
+
+    /// Commit a completed one-time rule together with its pause and peer totals.
+    /// The caller stops the selected transfers first and serializes resume
+    /// requests until this commit finishes. A failed save leaves the rules armed.
+    pub async fn consume_share_targets(&self, handles: &[ManagedTorrentHandle]) -> anyhow::Result<()> {
+        let _edit = self.membership_edit.lock().await;
+        self.validate_transfer_batch(handles)?;
+        let mut updates = Vec::with_capacity(handles.len());
+        for handle in handles {
+            let locked = handle.locked.read();
+            anyhow::ensure!(
+                locked.paused && matches!(locked.state, ManagedTorrentState::Paused(_)),
+                "torrent is not paused"
+            );
+            anyhow::ensure!(handle.share_target() != 0, "share target is not armed");
+            updates.push(TransferUpdate {
+                handle: handle.clone(),
+                payload: handle.payload_totals(),
+                limits: Some((handle.shared().ratelimits.get_config(), 0)),
+                save_pause: true,
+            });
+        }
+        self.commit_transfer_updates(updates).await
+    }
+
     /// Change rates and the share target atomically. None keeps a live value.
     /// The target is zero (off), a ratio in hundredths, or u16::MAX (on completion).
     pub async fn replace_transfer_limits_batch(
@@ -1969,12 +2013,9 @@ impl Session {
             "rate exceeds the limiter's nanosecond resolution");
         anyhow::ensure!(target.is_none_or(valid_share_target), "invalid share target");
         let _edit = self.membership_edit.lock().await;
-        let mut seen = HashSet::with_capacity(handles.len());
+        self.validate_transfer_batch(handles)?;
         let mut updates = Vec::new();
         for handle in handles {
-            anyhow::ensure!(self.get(handle.id().into()).is_some_and(|current| Arc::ptr_eq(handle, &current)),
-                "torrent changed");
-            anyhow::ensure!(seen.insert(handle.id()), "duplicate torrent");
             let live = handle.rate_limits();
             let previous = handle.share_target();
             let next = LimitsConfig {
@@ -1987,6 +2028,7 @@ impl Session {
                     handle: handle.clone(),
                     payload: handle.payload_totals(),
                     limits: Some((next, rule)),
+                    save_pause: false,
                 });
             }
         }

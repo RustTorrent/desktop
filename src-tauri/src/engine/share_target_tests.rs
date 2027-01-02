@@ -302,18 +302,164 @@ async fn completion_pauses_once_and_ignores_manual_pauses_and_incomplete_downloa
     Ok(())
 }
 
+fn saved(path: &Path) -> Result<serde_json::Value> {
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+
+async fn interrupt_queue_stop(engine: &Engine, done: &Arc<ManagedTorrent>, manual: Option<&Arc<ManagedTorrent>>) -> Result<()> {
+    let queue = engine.state_dir.join("download-queue.json");
+    let handles: Vec<_> = std::iter::once(done).chain(manual).cloned().collect();
+    {
+        // Hold off the scheduler until all rules are durable and only the
+        // next session write is blocked. The queue can still save its stop.
+        let _lock = engine.mutations.lock().await;
+        engine.session.replace_transfer_limits_batch(&handles, None, None, Some(u16::MAX)).await?;
+        assert_eq!(saved(&queue)?["order"], serde_json::json!([done.info_hash().as_string()]));
+        fs::create_dir(engine.state_dir.join("session.json.tmp"))?;
+    }
+    timeout(WAIT, async {
+        while !engine.queue_retrying() || !done.is_paused() {
+            sleep(Duration::from_millis(25)).await;
+        }
+    }).await.context("the automatic pause did not reach the blocked session write")?;
+    // Freeze the periodic retry under its own lock. The test can now either
+    // close the profile or remove the transfer before the next tick.
+    let _lock = engine.mutations.lock().await;
+    engine.queue.cancel.cancel();
+    assert_eq!(saved(&queue)?["order"], serde_json::json!([]));
+    assert!(handles.iter().all(|h| h.is_paused() && h.share_target() == u16::MAX));
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_failed_session_write_keeps_sharing_stopped_and_retries_the_one_time_pause() -> Result<()> {
+async fn restart_after_a_saved_queue_stop_consumes_only_the_automatic_target() -> Result<()> {
+    check_interrupted_restart(false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_interrupted_stop_survives_a_zero_queue_limit_and_later_metainfo_repair() -> Result<()> {
+    check_interrupted_restart(true).await
+}
+
+async fn check_interrupted_restart(repair: bool) -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let engine = open(tmp.path(), false).await?;
-    let done = add(&engine, "retry.bin", 2, false, None).await?;
-    let blocked = tmp.path().join("session/session.json.tmp");
+    let root = tmp.path();
+    let engine = open(root, false).await?;
+    engine.set_queue_limit(1).await?;
+    let done = add(&engine, "done.bin", 2, false, None).await?;
+    let manual = add(&engine, "manual.bin", 2, true, None).await?;
+    let ids = [done.id(), manual.id()];
+    let queue = root.join("session/download-queue.json");
+    let index = root.join("session/session.json");
+    let mut missing = Vec::new();
+    if repair {
+        // Returning to unlimited downloads still leaves a queue policy.
+        engine.set_queue_limit(0).await?;
+        assert_eq!(saved(&queue)?["limit"], 0);
+        for handle in [&done, &manual] {
+            let hash = handle.info_hash();
+            let path = root.join("session").join(format!("{}.torrent", hash.as_string()));
+            missing.push((handle.id(), hash, fs::read(&path)?, path));
+        }
+    }
+    interrupt_queue_stop(&engine, &done, Some(&manual)).await?;
+    // Keep the failure in place through shutdown so no retry can finish the
+    // interrupted operation. Both completed transfers still have the same
+    // target in the session, but only one was stopped by the scheduler.
+    engine.stop().await;
+    drop((engine, done, manual));
+    assert_eq!(saved(&queue)?["order"], serde_json::json!([]));
+    let interrupted = saved(&index)?;
+    for id in ids {
+        assert_eq!(interrupted["torrents"][id.to_string()]["share_target"], u16::MAX);
+    }
+    fs::remove_dir(index.with_extension("json.tmp"))?;
+    for (_, _, _, path) in &missing {
+        fs::remove_file(path)?;
+    }
+
+    let restored = open(root, false).await?;
+    assert_eq!(restored.queue_limit(), if repair { 0 } else { 1 });
+    assert_eq!(restored.missing_metainfo_count(), missing.len());
+    let recovered = saved(&index)?;
+    let row = &recovered["torrents"][ids[0].to_string()];
+    assert!(row.is_object() && row.get("share_target").is_none());
+    assert_eq!(recovered["torrents"][ids[1].to_string()]["share_target"], u16::MAX);
+    for (id, hash, bytes, _) in missing {
+        assert_eq!(restored.missing_metainfo_id(hash), Some(id));
+        // A fresh import default must not replace the recovered rules.
+        let recovered = import(&restored, &bytes, false, 150, vec![]).await?;
+        assert!(!recovered.created && recovered.id == id);
+    }
+    let [done, manual] = ids.map(|id| restored.handle(id).unwrap());
+    for handle in [&done, &manual] {
+        timeout(WAIT, handle.wait_until_initialized()).await??;
+        assert!(handle.is_paused() && handle.stats().finished);
+    }
+    assert_eq!((done.share_target(), manual.share_target()), (0, u16::MAX));
+    assert_eq!(row["info_hash"], done.info_hash().as_string());
+
+    restored.resume(done.id()).await?;
+    timeout(WAIT, done.wait_until_completed()).await??;
+    restored.resume(manual.id()).await?;
+    wait_for_pause(&manual).await?;
+    assert!(!done.is_paused() && done.share_target() == 0);
+    assert_eq!(saved(&queue)?["order"], serde_json::json!([done.info_hash().as_string()]));
+    restored.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_interrupted_stop_does_not_follow_a_reimport_with_the_same_id_hash_and_rule() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let engine = open(root, false).await?;
+    engine.set_queue_limit(1).await?;
+    let done = add(&engine, "again.bin", 2, false, None).await?;
+    let id = done.id();
+    let hash = done.info_hash();
+    let bytes = fs::read(engine.state_dir.join(format!("{}.torrent", hash.as_string())))?;
+    interrupt_queue_stop(&engine, &done, None).await?;
+    fs::remove_dir(engine.state_dir.join("session.json.tmp"))?;
+    engine.remove(id).await?;
+    let added = import(&engine, &bytes, true, u16::MAX, vec![]).await?;
+    assert!(added.created && added.id == id);
+    let replacement = engine.handle(id)?;
+    timeout(WAIT, replacement.wait_until_initialized()).await??;
+    assert_eq!(replacement.info_hash(), hash);
+    assert!(!Arc::ptr_eq(&done, &replacement));
+    assert!(replacement.stats().finished && replacement.is_paused());
+    // Neither the persisted recovery record nor an in-memory retry can
+    // distinguish these imports by their number, hash or target alone.
+    assert!(saved(&engine.state_dir.join("download-queue.json"))?.get("share_stops").is_none());
+    {
+        let _lock = engine.mutations.lock().await;
+        engine.queue.settle_share_stops(&engine.session, std::iter::once((id, hash.as_string().as_str()))).await?;
+    }
+    assert_eq!(replacement.share_target(), u16::MAX);
+    assert!(engine.queue.share_pause(&replacement).last.is_none());
+    engine.stop().await;
+    drop((done, replacement, engine));
+
+    let restored = open(root, false).await?;
+    let replacement = restored.handle(id)?;
+    timeout(WAIT, replacement.wait_until_initialized()).await??;
+    assert_eq!(replacement.info_hash(), hash);
+    assert!(replacement.is_paused() && replacement.share_target() == u16::MAX);
+    restored.resume(id).await?;
+    wait_for_pause(&replacement).await?;
+    restored.stop().await;
+    Ok(())
+}
+
+async fn block_unqueued_stop(engine: &Engine, done: &Arc<ManagedTorrent>) -> Result<()> {
+    let blocked = engine.state_dir.join("session.json.tmp");
     {
         // Install the write failure after arming the transfer but before its
         // first eligible scheduler pass, independent of the timer's phase.
         let _lock = engine.mutations.lock().await;
         engine.session.replace_transfer_limits_batch(
-            std::slice::from_ref(&done), None, None, Some(u16::MAX),
+            std::slice::from_ref(done), None, None, Some(u16::MAX),
         ).await?;
         fs::create_dir(&blocked)?;
     }
@@ -323,7 +469,103 @@ async fn a_failed_session_write_keeps_sharing_stopped_and_retries_the_one_time_p
         }
     }).await?;
     assert!(done.is_paused() && done.share_target() == u16::MAX);
+    // With no queue there is only the atomic session write. Its failure
+    // must never leave a persisted manual pause carrying an expired rule.
+    let index = saved(&engine.state_dir.join("session.json"))?;
+    let row = &index["torrents"][done.id().to_string()];
+    assert_eq!(row["is_paused"], false);
+    assert_eq!(row["share_target"], u16::MAX);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn single_resume_rolls_back_on_a_failed_write_and_preserves_the_consumed_rule() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let engine = open(tmp.path(), false).await?;
+    let done = add(&engine, "resume.bin", 2, false, None).await?;
+    arm(&engine, &done, u16::MAX).await?;
+    wait_for_pause(&done).await?;
+    let index = engine.state_dir.join("session.json");
+    let blocked = index.with_extension("json.tmp");
+    let before = saved(&index)?;
+    assert_eq!(before["torrents"][done.id().to_string()]["is_paused"], true);
+    fs::create_dir(&blocked)?;
+    assert!(engine.resume(done.id()).await.is_err());
+    assert!(done.is_paused() && done.share_target() == 0);
+    assert_eq!(saved(&index)?, before);
     fs::remove_dir(&blocked)?;
+    engine.resume(done.id()).await?;
+    timeout(WAIT, done.wait_until_completed()).await??;
+    assert!(!done.is_paused() && done.share_target() == 0);
+    assert_eq!(saved(&index)?["torrents"][done.id().to_string()]["is_paused"], false);
+    engine.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutdown_retries_a_blocked_stop_without_pausing_other_transfers_on_disk() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let engine = open(tmp.path(), false).await?;
+    let done = add(&engine, "retry.bin", 2, false, None).await?;
+    let free = add(&engine, "free.bin", 2, false, None).await?;
+    block_unqueued_stop(&engine, &done).await?;
+    {
+        let _lock = engine.mutations.lock().await;
+        engine.queue.cancel.cancel();
+        fs::remove_dir(engine.state_dir.join("session.json.tmp"))?;
+    }
+    engine.stop().await;
+    let index = saved(&engine.state_dir.join("session.json"))?;
+    let row = &index["torrents"][done.id().to_string()];
+    assert_eq!(row["is_paused"], true);
+    assert!(row.get("share_target").is_none());
+    assert_eq!(index["torrents"][free.id().to_string()]["is_paused"], false);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn resume_and_first_queue_activation_resolve_an_unwritten_stop_before_the_timer() -> Result<()> {
+    for first_queue in [false, true] {
+        let tmp = tempfile::tempdir()?;
+        let engine = open(tmp.path(), false).await?;
+        let done = add(&engine, "retry.bin", 2, false, None).await?;
+        block_unqueued_stop(&engine, &done).await?;
+        {
+            let _lock = engine.mutations.lock().await;
+            engine.queue.cancel.cancel();
+        }
+        if first_queue {
+            assert!(engine.set_queue_limit(1).await.is_err());
+            assert_eq!(engine.queue_limit(), 0);
+            assert!(!engine.state_dir.join("download-queue.json").exists());
+        } else {
+            assert!(engine.resume(done.id()).await.is_err());
+        }
+        assert!(done.is_paused() && done.share_target() == u16::MAX);
+        fs::remove_dir(engine.state_dir.join("session.json.tmp"))?;
+        if first_queue {
+            engine.set_queue_limit(1).await?;
+            assert!(done.is_paused() && done.share_target() == 0);
+        }
+        engine.resume(done.id()).await?;
+        timeout(WAIT, done.wait_until_completed()).await??;
+        assert!(!done.is_paused() && done.share_target() == 0);
+        let index = saved(&engine.state_dir.join("session.json"))?;
+        let row = &index["torrents"][done.id().to_string()];
+        assert!(row.is_object() && row.get("share_target").is_none());
+        assert_eq!(engine.queue.share_pause(&done).last.map(|v| v.1), Some(u16::MAX));
+        engine.stop().await;
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_session_write_keeps_sharing_stopped_and_retries_the_one_time_pause() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let engine = open(tmp.path(), false).await?;
+    let done = add(&engine, "retry.bin", 2, false, None).await?;
+    block_unqueued_stop(&engine, &done).await?;
+    fs::remove_dir(engine.state_dir.join("session.json.tmp"))?;
     wait_for_pause(&done).await?;
     // Wait for the pass that cleared the target to publish its retry status.
     {

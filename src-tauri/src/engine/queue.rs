@@ -43,6 +43,8 @@ pub(super) struct Policy {
     /// Automatic first resumes must still fit the originally approved directory at slot assignment.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     space_guards: BTreeMap<String, SpaceGuard>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    share_stops: BTreeMap<String, share_targets::PendingStop>,
 }
 
 // Keep the existing directory pair on disk. A fresh approval of that same
@@ -298,6 +300,7 @@ impl DownloadQueue {
                 // Removal unregisters the row before forgetting its intent. Use the
                 // actual persisted library to recover either interrupted operation:
                 // a row temporarily unable to open its storage still belongs to it.
+                let mut changed = policy.recover_share_stops(state)?;
                 if !policy.order.is_empty() {
                     #[derive(Deserialize)]
                     struct Row {
@@ -323,9 +326,12 @@ impl DownloadQueue {
                     if policy.order.len() != count {
                         policy.active.retain(|hash| present.contains(hash));
                         policy.space_guards.retain(|hash, _| present.contains(hash));
-                        crate::folders::write_background_json(&path, &policy)
-                            .context("No se pudo guardar la cola de descargas.")?;
+                        changed = true;
                     }
+                }
+                if changed {
+                    crate::folders::write_background_json(&path, &policy)
+                        .context("No se pudo guardar la cola de descargas.")?;
                 }
                 Some(Arc::new(policy))
             }
@@ -398,8 +404,19 @@ impl DownloadQueue {
     }
 
     pub(super) fn set_guarded_intent(&self, hash: &str, run: bool, directory: Option<(u64, u64)>) -> Result<()> {
+        self.update_intent(hash, run, directory, false)
+    }
+
+    pub(super) fn register_import(&self, hash: &str, run: bool, directory: Option<(u64, u64)>) -> Result<()> {
+        self.update_intent(hash, run, directory, true)
+    }
+
+    fn update_intent(&self, hash: &str, run: bool, directory: Option<(u64, u64)>, new_import: bool) -> Result<()> {
         if let Some(policy) = self.policy() {
             let mut next = (*policy).clone();
+            if new_import {
+                next.share_stops.remove(hash);
+            }
             next.order.retain(|h| h != hash);
             next.active.retain(|h| h != hash);
             next.space_guards.remove(hash);
@@ -419,7 +436,6 @@ impl DownloadQueue {
         let session = Arc::downgrade(session);
         let cancel = self.cancel.clone();
         tokio::spawn(async move {
-            let mut sharing = share_targets::Scheduler::default();
             let mut checkpoint = Instant::now();
             loop {
                 tokio::select! {
@@ -435,7 +451,7 @@ impl DownloadQueue {
                     }
                     checkpoint = Instant::now();
                 }
-                let check_goals = sharing.due(&session);
+                let check_goals = queue.share_pause_due(&session);
                 if !check_goals && !queue.pending.load(Ordering::Acquire)
                     && !queue.retrying.load(Ordering::Acquire)
                     && queue.policy().is_none_or(|p| p.limit == 0)
@@ -447,7 +463,7 @@ impl DownloadQueue {
                     break;
                 }
                 if check_goals {
-                    let failed = sharing.apply(&queue, &session).await.is_err();
+                    let failed = queue.apply_share_pauses(&session, false).await.is_err();
                     if !queue.share_retrying.swap(failed, Ordering::AcqRel) && failed {
                         crate::diagnostics::queue_update_failed();
                     }
@@ -496,6 +512,7 @@ impl DownloadQueue {
             let next = Arc::make_mut(&mut policy);
             next.order.retain(|hash| !removed.contains(hash.as_str()));
             next.space_guards.retain(|hash, _| !removed.contains(hash.as_str()));
+            next.share_stops.retain(|hash, _| !removed.contains(hash.as_str()));
             // apply computes the surviving active slots and writes the final
             // order once, before starting any replacement downloads.
             self.apply(session, policy).await?;
@@ -886,6 +903,9 @@ impl Engine {
     async fn apply_group_paused(
         &self, targets: &[TransferTarget], paused: bool, probe: Arc<Probe>,
     ) -> Result<()> {
+        if !paused {
+            self.queue.settle_share_stops(&self.session, targets.iter().map(|t| (t.id, t.hash.as_str()))).await?;
+        }
         let policy = self.queue.policy();
         let mut review = SlotReview::default();
         let running: Option<HashSet<_>> = policy
@@ -1168,6 +1188,11 @@ impl Engine {
         if self.queue_limit() == limit {
             return Ok(());
         }
+        // Do not derive the very first durable run list from a physical
+        // stop whose session write has not succeeded yet.
+        if self.queue.policy().is_none() {
+            self.queue.retry_share_stops(&self.session).await?;
+        }
         let mut policy = self
             .queue
             .policy()
@@ -1286,6 +1311,10 @@ impl Engine {
     }
 
     pub(super) async fn resume_in_queue(&self, handle: &Arc<ManagedTorrent>) -> Result<()> {
+        if self.queue.share_retrying.load(Ordering::Acquire) {
+            let hash = handle.info_hash().as_string();
+            self.queue.settle_share_stops(&self.session, std::iter::once((handle.id(), hash.as_str()))).await?;
+        }
         if let Some(policy) = self.queue.policy() {
             let hash = handle.info_hash().as_string();
             if !policy.order.contains(&hash) {
@@ -1293,7 +1322,12 @@ impl Engine {
             }
             self.queue.reconcile(&self.session).await
         } else if handle.is_paused() {
-            self.session.unpause(handle).await
+            // A single Resume has the same persistence and rollback contract
+            // as a multi-selection. A failed write must leave sharing paused.
+            let mut errors = Vec::new();
+            self.set_unqueued_group_paused(std::iter::once(handle.clone()), false, &mut errors).await;
+            ensure!(errors.is_empty(), "{}", errors.join("\n"));
+            Ok(())
         } else {
             Ok(())
         }
