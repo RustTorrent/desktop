@@ -2,7 +2,7 @@
 
 ## 0.213.0 — 2027-01-02
 
-### Windows updates
+### Background updates for Windows x64
 
 - Keep the library open while downloading. Automatic installation waits for 30 continuous seconds of inactivity in the Windows notification area. Restoring the window while waiting stops the countdown. A separate copy cannot silently update the registered installation.
 - Check the latest offer again before handing the installer to Windows. Skip superseded packages, keep verified data when the check is offline and remember interrupted installations across launches. A newer version remains eligible.
