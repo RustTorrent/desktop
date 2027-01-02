@@ -40,7 +40,10 @@ fn rate(value: u64) -> String {
 // None follows the pointer. Some(0) pins the live reading with End until the
 // pointer actually moves, even when it was left above an older sample.
 pub(super) fn read_cursor(ui: &Ui, graph: &egui::Response, rect: Rect, span: f32, cursor: &mut Option<u32>) -> Option<f32> {
-    if graph.clicked() { graph.request_focus(); }
+    // Response::clicked reads pointer state on release. Calling it from
+    // Ui::input would take egui's context lock twice on a real mouse click.
+    let clicked = graph.clicked();
+    if clicked { graph.request_focus(); }
     let pointer = ui.input(|i| i.pointer.latest_pos())
         .filter(|&p| (graph.hovered() || graph.dragged()) && rect.contains(p))
         .map(|p| span * (rect.right() - p.x) / rect.width());
@@ -52,7 +55,7 @@ pub(super) fn read_cursor(ui: &Ui, graph: &egui::Response, rect: Rect, span: f32
         horizontal_arrows: true, ..Default::default()
     }));
     ui.input(|i| {
-        if graph.dragged() || graph.clicked() || i.pointer.delta() != egui::Vec2::ZERO {
+        if graph.dragged() || clicked || i.pointer.delta() != egui::Vec2::ZERO {
             *cursor = None;
         }
         for event in &i.events {

@@ -50,7 +50,6 @@ fn the_graph_keeps_live_readings_after_end_until_the_mouse_moves() {
         }, |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let (rect, response) = ui.allocate_exact_size(vec2(440., 220.), Sense::click_and_drag());
-                response.request_focus();
                 age = plot::read_cursor(ui, &response, rect, 60., &mut cursor);
             });
         });
@@ -59,6 +58,11 @@ fn the_graph_keeps_live_readings_after_end_until_the_mouse_moves() {
     frame(vec![egui::Event::PointerMoved(position)]);
     let hover = frame(vec![]).expect("hover over history");
     assert!((25. ..35.).contains(&hover));
+    let button = |pressed| vec![egui::Event::PointerButton {
+        pos: position, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE,
+    }];
+    frame(button(true));
+    assert_eq!(frame(button(false)), Some(hover));
     let key = |k| vec![press(k, egui::Modifiers::NONE, false)];
     assert_eq!(frame(key(Key::ArrowLeft)), Some(hover.round() + 1.));
     assert_eq!(frame(key(Key::Home)), Some(60.));
