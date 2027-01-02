@@ -116,25 +116,33 @@ mod tests {
                 };
                 input.viewports.get_mut(&ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
                 let mut position = None;
-                for (request, value, pending) in [
-                    (true, None, true), (false, None, true),
+                // Keep the measurement pending for the first visible frame,
+                // then compare its bounds on both success and failure.
+                for (step, (request, value, pending)) in [
+                    (true, None, true), (false, None, true), (false, None, true),
                     (false, Some("9 GiB / 20 GiB"), false), (false, None, false),
-                ] {
+                ].into_iter().enumerate() {
+                    input.time = Some(step as f64 / 60.);
                     let frame = ctx.run(input.clone(), |ctx| {
                         CentralPanel::default().show(ctx, |ui| {
-                            ScrollArea::vertical().max_height(174.).show(ui, |ui| {
+                            let panel = ScrollArea::vertical().max_height(174.).show(ui, |ui| {
                                 ui.set_width(width - 42.);
                                 super::super::volume_status(ui, value, pending);
                                 ui.add_space(185.);
                                 let field = auto_pause(ui, &mut goal, request);
-                                if !request {
+                                if step >= 2 {
                                     assert!(field.interact_rect.is_positive());
                                     assert_eq!(field.rect, *position.get_or_insert(field.rect));
                                 }
                             });
+                            // ScrollArea commits the requested offset after layout.
+                            // The following frame must paint the field at that offset.
+                            if step == 1 {
+                                assert!(panel.state.offset.y > 0.);
+                            }
                         });
                     });
-                    if !request {
+                    if step >= 2 {
                         for text in [tr(AUTO_PAUSE), tr(AUTO_PAUSE_HINT)] {
                             assert!(frame.shapes.iter().any(|shape| matches!(&shape.shape,
                                 egui::Shape::Text(t) if t.galley.text() == text && !t.galley.elided
