@@ -123,8 +123,14 @@ fn invalid_setup_values_and_read_failures_save_an_explicit_opt_out() -> anyhow::
         (REG_EXPAND_SZ, "enabled\0"), (REG_BINARY, "enabled\0"),
         (REG_SZ, "enabled"), (REG_SZ, "enabled\0disabled\0"),
     ] {
-        let bytes = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        key.set_raw_value(INITIAL_USAGE, &RegValue { bytes, vtype })?;
+        // Windows can include an adjacent NUL in an unterminated REG_SZ.
+        // Keep a nonzero code unit just beyond the submitted slice and
+        // verify the fixture before testing the consent decision.
+        let backing: Vec<_> = text.encode_utf16().chain([0x21]).flat_map(u16::to_le_bytes).collect();
+        let bytes = (&backing[..backing.len() - 2]).into();
+        let raw = RegValue { bytes, vtype };
+        key.set_raw_value(INITIAL_USAGE, &raw)?;
+        assert_eq!(key.get_raw_value(INITIAL_USAGE)?.bytes.as_ref(), raw.bytes.as_ref());
         check()?;
     }
     for error in [io::ErrorKind::PermissionDenied, io::ErrorKind::InvalidData, io::ErrorKind::Other] {
