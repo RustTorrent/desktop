@@ -46,6 +46,7 @@ pub(crate) struct ViewingOptions {
     pub autoplay: bool,
     pub fill: bool,
     pub keep_controls_visible: bool,
+    pub keep_screen_on: bool,
     pub short_seek_seconds: u8,
     pub reopen: Reopen,
 }
@@ -56,6 +57,7 @@ impl Default for ViewingOptions {
             autoplay: false,
             fill: false,
             keep_controls_visible: false,
+            keep_screen_on: true,
             short_seek_seconds: 10,
             reopen: Reopen::Ask,
         }
@@ -109,6 +111,9 @@ impl ViewingOptions {
         if old.keep_controls_visible != new.keep_controls_visible {
             merged.keep_controls_visible = new.keep_controls_visible;
         }
+        if old.keep_screen_on != new.keep_screen_on {
+            merged.keep_screen_on = new.keep_screen_on;
+        }
         if old.reopen != new.reopen {
             merged.reopen = new.reopen;
         }
@@ -134,6 +139,7 @@ mod tests {
         let (original, _) = ViewingOptions::snapshot(dir.path());
         assert!(original.fill);
         assert!(!original.keep_controls_visible);
+        assert!(original.keep_screen_on);
         assert_eq!(
             (original.short_seek_seconds, original.reopen),
             (10, Reopen::Ask)
@@ -145,12 +151,14 @@ mod tests {
         };
         ViewingOptions::save_changes(dir.path(), original, player)?;
         let settings = ViewingOptions {
+            keep_screen_on: false,
             short_seek_seconds: 30,
             reopen: Reopen::Beginning,
             ..original
         };
         let (merged, _) = ViewingOptions::save_changes(dir.path(), original, settings)?;
         assert!(merged.autoplay && merged.fill && merged.keep_controls_visible);
+        assert!(!merged.keep_screen_on);
         assert_eq!(
             (merged.reopen, merged.short_seek_seconds),
             (Reopen::Beginning, 30)
@@ -159,6 +167,19 @@ mod tests {
         let restored = ViewingOptions { keep_controls_visible: false, ..player };
         ViewingOptions::save_changes(dir.path(), player, restored)?;
         assert_eq!(ViewingOptions::snapshot(dir.path()).0, ViewingOptions { keep_controls_visible: false, ..merged });
+        Ok(())
+    }
+
+    #[test]
+    fn screen_preference_can_be_changed_on_its_own_and_reopened() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (original, _) = ViewingOptions::snapshot(dir.path());
+        assert!(original.keep_screen_on);
+        let off = ViewingOptions { keep_screen_on: false, ..original };
+        ViewingOptions::save_changes(dir.path(), original, off)?;
+        assert_eq!(ViewingOptions::snapshot(dir.path()).0, off);
+        ViewingOptions::save_changes(dir.path(), off, original)?;
+        assert_eq!(ViewingOptions::snapshot(dir.path()).0, original);
         Ok(())
     }
 

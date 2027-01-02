@@ -67,6 +67,8 @@ Review **Settings** after recovery. Each repair affects only the preferences in 
 
 Press **F1** for a guided tour of the library or player.
 
+Windows can turn off your display while you watch a film without touching the mouse. RustTorrent asks Windows to keep the screen on while a local video advances. Pause or minimize the player to release the request. To check it, right-click the picture and look for **Prevent sleep** in **Playback statistics**. You can turn it off under **Settings → Playback → Keep the screen on**.
+
 | To do this | In RustTorrent |
 | --- | --- |
 | Open the download folder | Focus one transfer and press **Ctrl+Enter**. |

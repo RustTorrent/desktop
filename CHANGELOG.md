@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.202.0 — 2027-01-02
+
+### Video playback on Windows x64
+
+- Ask Windows to keep the screen on while a local video plays. Pausing, minimizing the player or closing the video releases the request. A stalled picture gets up to eight seconds for new frames to arrive.
+- Leave idle timers alone for music, background transfers and playback on a TV. The Windows power plan stays unchanged.
+- Check **Prevent sleep** in **Playback statistics** or turn off **Keep the screen on** in **Settings → Playback**. The setting is on by default and applies to both player windows.
+
 ## 0.201.0 — 2027-01-02
 
 ### Automatic updates for Windows x64

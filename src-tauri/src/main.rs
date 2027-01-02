@@ -280,7 +280,12 @@ impl eframe::App for Application {
             }
         }
         #[cfg(windows)]
-        self.windows.update(ctx, &mut self.library);
+        {
+            self.windows.update(ctx, &mut self.library);
+            if let Some(player) = &mut self.player {
+                player.set_hidden_in_tray(self.windows.bridge.is_hidden());
+            }
+        }
         if let Some(viewport) = self.shell_editor.take()
             && self.library.has_editor_window(viewport)
         {

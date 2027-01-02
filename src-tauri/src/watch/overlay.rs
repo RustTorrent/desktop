@@ -532,6 +532,11 @@ impl Watch {
                 statistic(ui, "Fotogramas recibidos", self.received_frames.to_string());
             }
             statistic(ui, "Velocidad", format!("{}×", rate_label(self.speed)));
+            #[cfg(windows)]
+            if local && !self.file.audio_only {
+                let value = if self.display_power.active() { "Activo" } else { "Inactivo" };
+                statistic(ui, "Evitar suspensión", tr(value));
+            }
             if let Some((file, verified, total)) = self.next_file_preparation() {
                 let value = match (verified, total) {
                     (0, 1) => tr("1 pieza pendiente").to_owned(),

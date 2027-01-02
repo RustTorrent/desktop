@@ -300,6 +300,8 @@ Llenar y recortar	Fill and crop
 Lista de reproducción	Playlist
 Reproducir el siguiente	Autoplay next file
 Si la descarga está activa, RustTorrent prepara el inicio del siguiente archivo durante los últimos segundos de reproducción.	If the download is active, RustTorrent fetches the start of the next file as the current one nears its end.
+Mantener la pantalla encendida	Keep the screen on
+Solo mientras ves un vídeo en este equipo.	Only while you watch a video on this PC.
 Inicio del siguiente	Next file buffer
 1 pieza pendiente	1 piece pending
 1 pieza verificada	1 piece verified
@@ -448,3 +450,6 @@ Hay un reintento programado para cuando haya espacio.	RustTorrent will retry whe
 Libera espacio en la unidad de descarga.	Free up space on the download drive.
 Amplía la cuota o libera espacio en la carpeta de descarga.	Increase the quota or free up space in the download folder.
 Comprueba que la unidad de descarga esté conectada.	Check that the download drive is connected.
+Evitar suspensión	Prevent sleep
+Activo	Active
+Inactivo	Inactive

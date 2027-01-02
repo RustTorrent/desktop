@@ -4,6 +4,8 @@ mod cast;
 mod controls;
 mod decoder;
 mod preferences;
+#[cfg(windows)]
+mod display_power;
 mod queue;
 mod reading;
 mod seek_picker;
@@ -177,6 +179,8 @@ pub(crate) struct Watch {
     guide: crate::guide::Guide,
     #[cfg(windows)]
     media: Option<crate::windows_media::MediaControls>,
+    #[cfg(windows)]
+    display_power: display_power::DisplayPower,
     ctx: egui::Context,
     file: Arc<WatchFile>,
     queue: Queue,
@@ -250,6 +254,8 @@ impl Watch {
             airplay: Default::default(),
             #[cfg(windows)]
             media: crate::windows_media::MediaControls::attach(_frame, ctx),
+            #[cfg(windows)]
+            display_power: Default::default(),
             ctx: ctx.clone(),
             cast: Default::default(),
             file,
@@ -350,6 +356,8 @@ impl Watch {
     }
 
     fn restart_input(&mut self, ctx: &egui::Context, start: Option<decoder::InputStart>) {
+        #[cfg(windows)]
+        self.display_power.release();
         self.sync_panel = Default::default();
         // A replay keeps the input's tracks but starts a clean timeline. Treating
         // it as a seek would leave the final picture and a pending 0:00 on screen.
@@ -594,6 +602,8 @@ impl Watch {
             }
         }
         self.poll_reading(ctx);
+        #[cfg(windows)]
+        self.update_display_power(ctx, new_picture);
         if self.local_output() && self.failure.is_none() && self.resume_at.is_none()
             && self.reading.notice.is_none() && !self.reading.waiting_preview
             && let Some(status) = self.status
@@ -705,6 +715,8 @@ impl Watch {
 
     fn set_paused(&mut self, paused: bool) {
         if paused {
+            #[cfg(windows)]
+            self.display_power.release();
             self.preparation.clear();
         } else {
             self.opening.keep_first_still = false;
@@ -869,6 +881,8 @@ impl Watch {
     }
 
     pub(crate) fn set_detached(&mut self, ctx: &egui::Context, detached: bool) {
+        #[cfg(windows)]
+        self.display_power.release();
         self.scrub.cancel(ctx);
         if self.fullscreen {
             self.set_fullscreen(ctx, false);
@@ -1845,6 +1859,8 @@ mod timeline_tests {
 
 impl Drop for Watch {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        self.display_power.release();
         self.close_airplay(false);
         if self.fullscreen {
             let id = if self.detached {

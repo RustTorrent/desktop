@@ -21,7 +21,7 @@ use windows::{
         },
         UI::{
             Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
-            WindowsAndMessaging::{GetForegroundWindow, WM_APPCOMMAND, WM_NCDESTROY},
+            WindowsAndMessaging::{GetForegroundWindow, IsIconic, IsWindowVisible, WM_APPCOMMAND, WM_NCDESTROY},
         },
     },
     core::{HSTRING, Result, factory},
@@ -85,6 +85,12 @@ impl MediaControls {
             system,
             keys,
         })
+    }
+
+    pub(crate) fn library_visible(&self) -> bool {
+        // Only the attached player uses the library HWND. Detached playback
+        // has its own viewport and can continue if only the manager is minimized.
+        unsafe { IsWindowVisible(self.hwnd).as_bool() && !IsIconic(self.hwnd).as_bool() }
     }
 
     pub(crate) fn next_press(&self) -> Option<Press> {

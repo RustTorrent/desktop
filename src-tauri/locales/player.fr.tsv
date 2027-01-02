@@ -300,6 +300,8 @@ Llenar y recortar	Remplir et recadrer
 Lista de reproducción	Liste de lecture
 Reproducir el siguiente	Lire le fichier suivant
 Si la descarga está activa, RustTorrent prepara el inicio del siguiente archivo durante los últimos segundos de reproducción.	Si le téléchargement est actif, RustTorrent prépare le début du fichier suivant pendant les dernières secondes de lecture.
+Mantener la pantalla encendida	Garder l’écran allumé
+Solo mientras ves un vídeo en este equipo.	Uniquement pendant la lecture d’une vidéo sur ce PC.
 Inicio del siguiente	Début du fichier suivant
 1 pieza pendiente	1 pièce en attente
 1 pieza verificada	1 pièce vérifiée
@@ -448,3 +450,6 @@ Hay un reintento programado para cuando haya espacio.	RustTorrent réessaiera d�
 Libera espacio en la unidad de descarga.	Libérez de l’espace sur le disque de téléchargement.
 Amplía la cuota o libera espacio en la carpeta de descarga.	Augmentez le quota ou libérez de l’espace dans le dossier de téléchargement.
 Comprueba que la unidad de descarga esté conectada.	Vérifiez que le disque de téléchargement est connecté.
+Evitar suspensión	Empêcher la veille
+Activo	Actif
+Inactivo	Inactif

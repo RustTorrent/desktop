@@ -11,6 +11,8 @@ pub(super) const FIELDS: &[&str] = &[
     "Al reabrir un archivo",
     "Encuadre",
     "Reproducir el siguiente",
+    #[cfg(windows)]
+    "Mantener la pantalla encendida",
 ];
 
 pub(in crate::library_ui::dialogs) fn page(
@@ -72,4 +74,15 @@ pub(in crate::library_ui::dialogs) fn page(
         Some(autoplay_help()),
     );
     focus_match(&autoplay, target == Some("Reproducir el siguiente"));
+    #[cfg(windows)]
+    {
+        ui.separator();
+        let screen = switch_with_hint(
+            ui,
+            &mut options.keep_screen_on,
+            tr("Mantener la pantalla encendida"),
+            Some(tr("Solo mientras ves un vídeo en este equipo.")),
+        );
+        focus_match(&screen, target == Some("Mantener la pantalla encendida"));
+    }
 }
