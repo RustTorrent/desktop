@@ -930,10 +930,12 @@ impl TorrentStateLive {
         let mut g = self.lock_write("on_piece_completed");
         let locked = &mut **g;
         // A pause may have taken the tracker during the storage callback.
-        locked.get_pieces()?;
+        let pieces = locked.get_pieces()?;
 
-        self.streams
-            .wake_streams_on_piece_completed(id, self.metadata.lengths());
+        self.streams.wake_streams_on_piece_completed(id, self.metadata.lengths(), |window| {
+            let gap = pieces.first_gap(window)?;
+            pieces.get_inflight(gap).map(|_| gap)
+        });
 
         if let Some(next) = &mut locked.next_file
             && let Some(index) = next.missing.iter().position(|piece| *piece == id)
@@ -1532,8 +1534,8 @@ impl PeerHandler {
                     ..
                 } = &mut **g;
                 let pieces = pieces.as_mut().ok_or(Error::ChunkTrackerEmpty)?;
-                let (waiting, read_ahead) = self.state.streams.stream_priorities(&self.state.lengths);
-                let result = pieces.acquire_piece(AcquireRequest {
+                let (waiting, windows, read_ahead) = self.state.streams.stream_priorities(&self.state.lengths);
+                let result = pieces.acquire_for_playback(AcquireRequest {
                     peer: self.addr,
                     peer_avg_time: self.counters.average_piece_download_time(),
                     waiting_pieces: &waiting,
@@ -1547,7 +1549,7 @@ impl PeerHandler {
                             .try_write()
                             .is_some()
                     },
-                });
+                }, &windows);
 
                 match result {
                     AcquireResult::Reserved(piece) => {

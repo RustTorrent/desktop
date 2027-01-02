@@ -64,6 +64,9 @@ impl IndexProbe {
 }
 
 struct RangeState {
+    // The HTTP reader may be asleep when a newer range returns control.
+    // Keep this separate from the task waiting for buffered data.
+    priority_waker: Option<Waker>,
     wait: Option<(u64, Instant)>,
     cancel: CancellationToken,
     reserve: Option<Reserve>,
@@ -325,7 +328,6 @@ impl ReadActivity {
             let arrival = self.0.activity.arrive(0, cancel.clone());
             let range = arrival.accept()?;
             let stream = torrent.stream_range_with_request(index, 0, 1, Some(range.selector())).await.ok()?;
-            range.set_end(1);
             range.observe_stream(stream, false).read_u8().await.ok()
         }).await.flatten()?;
         Some((self.verified_window(0, limit).await?, size))
@@ -583,7 +585,7 @@ impl Arrival<'_> {
             .filter(|old| *old.key() < id)
             .and_then(|mut old| old.get_mut().release());
         requests.ranges.insert(id, RangeState {
-            wait: None, cancel, reserve: None, generation: 0, end: u64::MAX,
+            priority_waker: None, wait: None, cancel, reserve: None, generation: 0, end: u64::MAX,
         });
         requests.publish_current();
         let latest = requests.latest.clone();
@@ -602,10 +604,16 @@ pub(super) struct RangeRead {
 }
 
 impl RangeRead {
-    pub(super) fn set_end(&self, end: u64) {
+    fn bind_reader(&self, end: u64, priority_waker: Option<Waker>) {
         if let Some(range) = self.activity.0.lock().unwrap_or_else(|e| e.into_inner()).ranges.get_mut(&self.id) {
             range.end = end;
+            range.priority_waker = priority_waker;
         }
+    }
+
+    #[cfg(test)]
+    fn set_end(&self, end: u64) {
+        self.bind_reader(end, None);
     }
 
     fn active_reserve(&self, wake: &Waker) -> Option<(u64, u64)> {
@@ -672,6 +680,7 @@ impl RangeRead {
     pub(super) fn observe_stream(
         self, reader: tokio::io::Take<librqbit::FileStream>, inspect: bool,
     ) -> ObservedReader<super::mp4::MediaReader> {
+        self.bind_reader(self.offset.saturating_add(reader.limit()), Some(reader.get_ref().priority_waker()));
         self.observe_with(super::mp4::MediaReader::new(reader, inspect),
             |stream| stream.inner.get_ref().waiting_for_piece(),
             |stream| stream.inner.get_mut().cancel_pending_read())
@@ -704,8 +713,16 @@ impl RangeRead {
 impl Drop for RangeRead {
     fn drop(&mut self) {
         let mut requests = self.activity.0.lock().unwrap_or_else(|e| e.into_inner());
-        if requests.ranges.remove(&self.id).is_some() {
-            requests.publish_current();
+        if requests.ranges.remove(&self.id).is_none() || self.latest.load(Ordering::Relaxed) != self.id {
+            return;
+        }
+        // Publish first. The restored reader can already be blocked on a
+        // piece, with no further read or bitfield message to nudge the peers.
+        requests.publish_current();
+        let wake = requests.current().and_then(|(_, range)| range.priority_waker.clone());
+        drop(requests);
+        if let Some(wake) = wake {
+            wake.wake();
         }
     }
 }
@@ -952,6 +969,56 @@ mod tests {
         assert!(activity.arrive(900, CancellationToken::new()).skip_index(false));
         assert_eq!(seek.latest.load(Ordering::Acquire), seek.id);
         assert_eq!(activity.0.lock().unwrap().ranges.len(), 1);
+    }
+
+    #[test]
+    fn only_a_restored_live_reader_notifies_peers_after_publishing_its_id() {
+        use std::sync::atomic::AtomicUsize;
+
+        struct Check {
+            activity: Weak<Mutex<Requests>>,
+            expected: u64,
+            calls: AtomicUsize,
+        }
+
+        impl std::task::Wake for Check {
+            fn wake(self: Arc<Self>) {
+                let activity = self.activity.upgrade().unwrap();
+                let state = activity.try_lock().expect("activity lock held while waking peers");
+                assert_eq!(state.latest.load(Ordering::Acquire), self.expected);
+                self.calls.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let activity = Activity::default();
+        let begin = || activity.start(100, CancellationToken::new());
+        let stale = begin();
+        let cancel = CancellationToken::new();
+        let read = activity.start(0, cancel.clone());
+        let signal = Arc::new(Check {
+            activity: Arc::downgrade(&activity.0), expected: read.id, calls: AtomicUsize::new(0),
+        });
+        read.bind_reader(4096, Some(Waker::from(signal.clone())));
+        drop(stale);
+        assert_eq!(signal.calls.load(Ordering::Relaxed), 0);
+
+        // A short probe may close even before it obtains a FileStream.
+        let middle = begin();
+        let newest = begin();
+        drop(middle);
+        assert_eq!(signal.calls.load(Ordering::Relaxed), 0);
+        drop(newest);
+        assert_eq!(signal.calls.load(Ordering::Relaxed), 1);
+        drop(begin());
+        assert_eq!(signal.calls.load(Ordering::Relaxed), 2);
+
+        let probe = begin();
+        cancel.cancel();
+        drop(probe);
+        assert_eq!(signal.calls.load(Ordering::Relaxed), 2);
+        activity.reset();
+        drop(read);
+        assert_eq!(signal.calls.load(Ordering::Relaxed), 2);
     }
 
     #[test]

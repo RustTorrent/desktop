@@ -184,6 +184,14 @@ impl Reading {
         self.next_check = Instant::now();
     }
 
+    fn repeated_stall(&self, now: Instant, last_delivery: Option<Instant>) -> bool {
+        // A long outage can consume the entire repeat window before the decoder
+        // sees a byte. Start that window when the previous reserve was delivered.
+        matches!((self.last_stall, last_delivery), (Some(armed), Some(delivered))
+            if delivered >= armed && self.last_motion > delivered
+                && now.checked_duration_since(delivered).is_some_and(|age| age < Duration::from_secs(30)))
+    }
+
     fn should_buffer(&self, last_delivery: Option<Instant>) -> bool {
         // While the decoder is still trying to present the same scene, let it
         // read the pieces following the prefix immediately. Repeated callbacks
@@ -850,6 +858,33 @@ mod tests {
         reading.set_paused(true);
         reading.set_paused(false);
         assert!(reading.should_buffer(Some(delivered)));
+    }
+
+    #[test]
+    fn repeat_window_starts_at_delivery_and_requires_new_motion() {
+        let armed = Instant::now();
+        let delivered = armed + Duration::from_secs(32);
+        let next = delivered + Duration::from_secs(5);
+        let mut reading = Reading {
+            last_motion: armed,
+            last_stall: Some(armed),
+            ..Default::default()
+        };
+        assert!(!reading.should_buffer(Some(delivered)));
+        assert!(!reading.repeated_stall(next, Some(delivered)));
+        reading.last_motion = delivered + Duration::from_secs(1);
+        assert!(reading.should_buffer(Some(delivered)));
+        assert!(reading.repeated_stall(next, Some(delivered)));
+        assert!(reading.repeated_stall(delivered + Duration::from_millis(29_999), Some(delivered)));
+        assert!(!reading.repeated_stall(delivered + Duration::from_secs(30), Some(delivered)));
+        assert!(!reading.repeated_stall(next, None));
+        assert!(!reading.repeated_stall(next, Some(armed - Duration::from_millis(1))));
+        reading.set_paused(true);
+        reading.set_paused(false);
+        assert!(!reading.repeated_stall(next, Some(delivered)));
+        reading.last_stall = Some(armed);
+        reading.seek_to(21_000, true);
+        assert!(!reading.repeated_stall(next, Some(delivered)));
     }
 
     #[test]
@@ -1604,15 +1639,16 @@ impl Watch {
             && self.reading.storage.is_none())
             .then(|| self.desktop.engine.playback_queue_preview(self.file.id, &self.file.hash))
             .flatten().map(|(context, target)| (Some(context), target)).unwrap_or_default();
+        let last_delivery = read.last_recovery.map(|sample| sample.delivered_at);
         if state != Some(TransferState::Downloading) || paused || self.pending_seek.is_some() {
             probe.release_reserve();
             self.reading.buffer = None;
             self.reading.last_stall = None;
         } else if started && !terminal && self.reading.notice == Some(TransferState::Downloading)
             && read.buffer.is_none()
-            && self.reading.should_buffer(read.last_recovery.map(|sample| sample.delivered_at))
+            && self.reading.should_buffer(last_delivery)
         {
-            let repeated = self.reading.last_stall.is_some_and(|last| now.duration_since(last) < Duration::from_secs(30));
+            let repeated = self.reading.repeated_stall(now, last_delivery);
             if probe.buffer_after_stall(&read, self.length(), repeated) {
                 self.reading.last_stall = Some(now);
                 self.reading.buffer = probe.reserve();

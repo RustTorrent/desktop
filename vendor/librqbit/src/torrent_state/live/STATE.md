@@ -238,6 +238,10 @@ Care must be taken when modifying state transition logic to maintain this orderi
 5. Check queued pieces of the upcoming file, then the regular file priorities.
 6. Try taking over a download at the three-times threshold. A blocked read retains the 450 ms minimum here.
 
+A player that has read verified bytes can also request help with the first unverified piece in its next 512 KiB. Limit this window to the current file range. Blocked readers take precedence. A seek, a superseded request or a read cancelled while draining the buffer cannot keep the old window active. At this first gap even a measured helper observes the two-second network timeout. The generic slow-peer pass skips that gap. A verifier can expose a later stalled gap in a short range without moving the far edge, so wake helpers on that transition too.
+
+When the most recent HTTP range closes, publish the remaining range ID before waking peer requesters. A decoder may return to a blocked GET after a short probe without reading another byte. The existing wait then has no new piece event to wake an idle peer. Use the restored stream's weak scheduler reference and release the activity lock before notifying. Closing an older range, cancelling a transfer or clearing all ranges should be silent.
+
 An idle peer without a sample can take over a blocked read once, after two seconds without progress on a sent request. The writer reports every successful request, including one that starts at a nonzero offset. Extra pipelined requests leave the timer alone. An accepted block disarms it before waiting for disk. After the write, restart it only if requests remain unanswered. If the next request waits behind a local speed limit, the timer stays off until dispatch. A reply can precede the writer callback, so the outstanding count is signed.
 
 The torrent lock protects ownership. A reservation's progress mutex only covers short reader and writer callbacks inside that lock. No guard crosses an await. A pending write prevents any handoff, including before the storage semaphore grants access. Once progress starts, both the measured and end-of-queue paths respect the same minimum interval.

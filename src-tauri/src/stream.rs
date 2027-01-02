@@ -298,7 +298,6 @@ async fn serve(
             ) => result.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?,
         };
         if let Some(request) = observed {
-            request.set_end(offset + length);
             // Inspect only a full opening GET from the integrated player.
             // A partial range must never fetch data outside its bounds.
             let inspect = offset == 0 && length == size && grant.file.wanted

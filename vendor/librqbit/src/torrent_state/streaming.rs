@@ -25,12 +25,18 @@ type StreamId = usize;
 
 // 32 mb lookahead by default.
 const PER_STREAM_BUF_DEFAULT: u64 = 32 * 1024 * 1024;
+// Only the next half MiB of a moving player can justify recovering a stalled
+// piece before the player asks for it. Never extend a short HTTP range.
+const RECOVERY_WINDOW: u64 = 512 * 1024;
+const NOTIFY_STEP: u64 = RECOVERY_WINDOW / 4;
 
 struct StreamState {
     file_id: usize,
     file_len: u64,
     file_abs_offset: u64,
     position: u64,
+    // None until a real read, and again after each seek or cancelled read.
+    announced_end: Option<u64>,
     waker: Option<Waker>,
     // A verified container header can point beyond the ordinary read window.
     // Keep this speculative work on the originating stream and its seek selector.
@@ -41,6 +47,41 @@ struct StreamState {
 }
 
 impl StreamState {
+    fn recovery_end(&self) -> u64 {
+        self.position.saturating_add(RECOVERY_WINDOW).min(self.file_len)
+    }
+
+    fn recovery_window(&self) -> Option<std::ops::Range<u64>> {
+        self.announced_end?;
+        if self.waker.is_some() || self.position >= self.file_len { return None; }
+        Some(self.file_abs_offset + self.position..self.file_abs_offset + self.recovery_end())
+    }
+
+    fn current_request(&self) -> bool {
+        self.request.as_ref().is_some_and(|(id, latest)| *id == latest.load(Ordering::Acquire))
+    }
+
+    fn advanced(&mut self, piece_bytes: u64) -> bool {
+        if self.position >= self.file_len || !self.current_request() {
+            // A superseded request may still drain data. Its next read after
+            // regaining focus must wake peers even in a short, fixed range.
+            self.announced_end = None;
+            return false;
+        }
+        let end = self.recovery_end();
+        if let Some(old) = self.announced_end {
+            // Avoid waking every idle peer on each small decoder read. One
+            // wake covers a group of small pieces, or one new large piece.
+            let same_piece = (self.file_abs_offset + old - 1) / piece_bytes
+                == (self.file_abs_offset + end - 1) / piece_bytes;
+            if same_piece || (end < self.file_len && end.saturating_sub(old) < NOTIFY_STEP) {
+                return false;
+            }
+        }
+        self.announced_end = Some(end);
+        true
+    }
+
     fn current_piece(&self, lengths: &Lengths) -> Option<CurrentPiece> {
         lengths.compute_current_piece(self.position, self.file_abs_offset)
     }
@@ -115,6 +156,7 @@ impl TorrentStreams {
                 file_id,
                 file_abs_offset,
                 position,
+                announced_end: None,
                 file_len: end,
                 waker: None,
                 opening: 0..0,
@@ -135,12 +177,12 @@ impl TorrentStreams {
         }
     }
 
-    // Only the first piece of a blocked reader can justify an early takeover.
-    // Keep the rest lazy and interleave the streams for read-ahead.
+    // Keep blocked readers first, then the small moving playback windows.
+    // The ordinary interleaved lookahead stays lazy and includes index hints.
     pub(crate) fn stream_priorities<'a>(
         &'a self,
         lengths: &'a Lengths,
-    ) -> (Vec<ValidPieceIndex>, impl Iterator<Item = ValidPieceIndex> + 'a) {
+    ) -> (Vec<ValidPieceIndex>, Vec<std::ops::Range<u64>>, impl Iterator<Item = ValidPieceIndex> + 'a) {
         struct Interleave<I> {
             all: VecDeque<I>,
         }
@@ -162,19 +204,20 @@ impl TorrentStreams {
         let mut all: Vec<_> = self
             .streams
             .iter()
-            .map(|s| (s.request.clone(), s.waker.is_some(), s.queue(lengths)))
+            .map(|s| (s.request.clone(), s.waker.is_some(), s.recovery_window(), s.queue(lengths)))
             .collect();
         // Shuffle across players, not across competing seeks in one player.
         use rand::seq::SliceRandom;
         all.shuffle(&mut rand::rng());
         let mut waiting = Vec::new();
+        let mut windows = Vec::new();
         let mut deferred = Vec::new();
         let mut rest = VecDeque::with_capacity(all.len());
         // Read each player's choice once after releasing the stream locks.
         // A range may close while we scan its siblings. All of them must
         // see the same request ID for this scheduling pass.
         let mut choices = HashMap::new();
-        for (request, blocked, mut pieces) in all {
+        for (request, blocked, window, mut pieces) in all {
             let current = request.is_none_or(|(id, latest)| {
                 let chosen = choices.entry(Arc::as_ptr(&latest))
                     .or_insert_with(|| latest.load(Ordering::Acquire));
@@ -191,17 +234,22 @@ impl TorrentStreams {
                 }
             }
             if current {
+                if let Some(window) = window { windows.push(window); }
                 rest.push_back(pieces);
             }
         }
-        (waiting, deferred.into_iter().chain(Interleave { all: rest }))
+        (waiting, windows, deferred.into_iter().chain(Interleave { all: rest }))
     }
 
     pub(crate) fn wake_streams_on_piece_completed(
         &self,
         piece_id: ValidPieceIndex,
         lengths: &Lengths,
+        pending_gap: impl Fn(&std::ops::Range<u64>) -> Option<ValidPieceIndex>,
     ) {
+        let completed = u64::from(piece_id.get());
+        let piece_bytes = u64::from(lengths.default_piece_length());
+        let mut recheck = false;
         for mut w in self.streams.iter_mut() {
             if w.value().current_piece(lengths).map(|p| p.id) == Some(piece_id)
                 && let Some(waker) = w.value_mut().waker.take()
@@ -213,6 +261,21 @@ impl TorrentStreams {
                 );
                 waker.wake();
             }
+            // A short range may never move its far edge again. Wake idle
+            // helpers only if this completion closed the first gap and
+            // exposed a later, already assigned piece in the same window.
+            if !recheck
+                && let Some(window) = w.recovery_window()
+                && window.start / piece_bytes <= completed
+                && (window.end - 1) / piece_bytes > completed
+                && w.current_request()
+                && pending_gap(&window).is_some_and(|next| next.get() > piece_id.get())
+            {
+                recheck = true;
+            }
+        }
+        if recheck {
+            self.reader_blocked.notify_waiters();
         }
     }
 
@@ -373,8 +436,7 @@ impl AsyncSeek for FileStream {
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid seek"))?;
         self.cancel_pending_disk_read();
         self.waiting_for_piece = false;
-        self.as_mut().set_position(new_pos);
-        self.streams.streams.get_mut(&self.stream_id).unwrap().opening = 0..0;
+        self.as_mut().set_position(new_pos, false);
         debug!(stream_id = self.stream_id, position = self.position, "seek");
         Ok(())
     }
@@ -679,6 +741,59 @@ mod range_tests {
     use super::*;
 
     #[test]
+    fn an_inactive_read_preserves_the_first_wake_after_restoring_a_range() {
+        let streams = TorrentStreams::default();
+        let latest = Arc::new(AtomicU64::new(2));
+        let id = streams.register(0, 17, 0, 65536, Some((1, latest.clone())));
+        let mut reader = streams.streams.get_mut(&id).unwrap();
+        for position in [4096, 16384] {
+            latest.store(2, Ordering::Release);
+            reader.position = position;
+            assert!(!reader.advanced(16384));
+            assert!(reader.recovery_window().is_none());
+            latest.store(1, Ordering::Release);
+            reader.position += 1;
+            assert!(reader.advanced(16384));
+            assert_eq!(reader.recovery_window(), Some(17 + position + 1..17 + 65536));
+            reader.position += 1;
+            assert!(!reader.advanced(16384));
+        }
+    }
+
+    #[test]
+    fn completing_the_first_gap_wakes_helpers_for_the_next_owner_in_a_short_range() {
+        use futures::FutureExt;
+
+        let lengths = Lengths::new(8 * 16384, 16384).unwrap();
+        let piece = |index| lengths.validate_piece_index(index).unwrap();
+        let streams = TorrentStreams::default();
+        let latest = Arc::new(AtomicU64::new(1));
+        let id = streams.register(0, 16384, 0, 4 * 16384, Some((1, latest.clone())));
+        let complete = |index, next: Option<u32>| {
+            let wake = streams.reader_blocked.notified();
+            streams.wake_streams_on_piece_completed(piece(index), &lengths, |window| {
+                assert_eq!(window, &(16384 + 4096..5 * 16384));
+                next.map(piece)
+            });
+            wake.now_or_never().is_some()
+        };
+        assert!(!complete(2, Some(3))); // Unread.
+        {
+            let mut reader = streams.streams.get_mut(&id).unwrap();
+            reader.position = 4096;
+            assert!(reader.advanced(16384));
+        }
+        assert!(!complete(0, Some(2))); // Before the range.
+        assert!(!complete(3, Some(2))); // An earlier gap still exists.
+        assert!(!complete(4, None)); // Last piece of the range.
+        assert!(!complete(2, None)); // No later owner.
+        latest.store(2, Ordering::Release);
+        assert!(!complete(2, Some(3)));
+        latest.store(1, Ordering::Release);
+        assert!(complete(2, Some(3)));
+    }
+
+    #[test]
     fn a_blocked_seek_precedes_read_ahead_from_other_streams() {
         let lengths = Lengths::new(8 * 16384, 16384).unwrap();
         let streams = TorrentStreams::default();
@@ -686,14 +801,14 @@ mod range_tests {
         let seek = streams.register(0, 0, 6 * 16384, 8 * 16384, None);
         streams.register_waker(seek, Waker::noop().clone());
         for _ in 0..10 {
-            let (waiting, ahead) = streams.stream_priorities(&lengths);
+            let (waiting, _, ahead) = streams.stream_priorities(&lengths);
             assert_eq!(waiting, [lengths.validate_piece_index(6).unwrap()]);
             let mut ahead: Vec<_> = ahead.map(|p| p.get()).collect();
             ahead.sort_unstable();
             assert_eq!(ahead, [0, 1, 2, 7]);
         }
         streams.drop_stream(seek);
-        let (waiting, ahead) = streams.stream_priorities(&lengths);
+        let (waiting, _, ahead) = streams.stream_priorities(&lengths);
         assert!(waiting.is_empty());
         assert_eq!(ahead.map(|p| p.get()).collect::<Vec<_>>(), [0, 1, 2]);
     }
@@ -716,7 +831,7 @@ mod range_tests {
         }
         for (id, expected, old) in [(2, [3, 6], 0), (1, [0, 6], 3)] {
             latest.store(id, Ordering::Release);
-            let (waiting, mut ahead) = streams.stream_priorities(&lengths);
+            let (waiting, _, mut ahead) = streams.stream_priorities(&lengths);
             let mut urgent: Vec<_> = waiting.into_iter().map(|p| p.get()).collect();
             urgent.sort_unstable();
             assert_eq!(urgent, expected);
@@ -736,6 +851,7 @@ mod range_tests {
             file_id: 0,
             file_abs_offset: 0,
             position: 0,
+            announced_end: None,
             file_len: file,
             waker: None,
             opening: 0..0,
@@ -765,6 +881,22 @@ mod range_tests {
 }
 
 impl FileStream {
+    /// Recheck reader priority when an overlapping HTTP request closes.
+    /// This signal must not keep a transfer alive or wake a replacement.
+    pub fn priority_waker(&self) -> Waker {
+        struct Recheck(std::sync::Weak<TorrentStreams>);
+
+        impl std::task::Wake for Recheck {
+            fn wake(self: Arc<Self>) {
+                if let Some(streams) = self.0.upgrade() {
+                    streams.reader_blocked.notify_waiters();
+                }
+            }
+        }
+
+        Waker::from(Arc::new(Recheck(Arc::downgrade(&self.streams))))
+    }
+
     /// Suggest the first bytes after the media payload during a full-file
     /// opening read. No separate reader, blocked wait or saved file priority
     /// is created. The caller must derive the offset from verified bytes.
@@ -798,10 +930,10 @@ impl FileStream {
     /// reader indefinitely. A new poll will register a fresh wait if needed.
     pub fn cancel_pending_read(&mut self) {
         self.cancel_pending_disk_read();
-        if self.waiting_for_piece {
-            self.waiting_for_piece = false;
-            self.streams.streams.get_mut(&self.stream_id).unwrap().waker = None;
-        }
+        self.waiting_for_piece = false;
+        let mut stream = self.streams.streams.get_mut(&self.stream_id).unwrap();
+        stream.waker = None;
+        stream.announced_end = None;
     }
 
     /// Abandon a pending disk acquisition when the caller stops polling.
@@ -822,16 +954,22 @@ impl FileStream {
     }
 
     fn advance(&mut self, diff: u64) {
-        self.set_position(self.position + diff)
+        self.set_position(self.position + diff, true)
     }
 
-    fn set_position(&mut self, new_pos: u64) {
+    fn set_position(&mut self, new_pos: u64, read: bool) {
         self.position = new_pos;
         let mut stream = self.streams.streams.get_mut(&self.stream_id).unwrap();
         stream.position = new_pos;
         stream.waker = None;
-        if new_pos >= 1024 * 1024 {
+        if !read || new_pos >= 1024 * 1024 {
             stream.opening = 0..0;
+        }
+        if !read {
+            stream.announced_end = None;
+        } else if stream.advanced(u64::from(self.metadata.lengths().default_piece_length())) {
+            drop(stream);
+            self.streams.reader_blocked.notify_waiters();
         }
     }
 

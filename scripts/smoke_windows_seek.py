@@ -2,6 +2,8 @@
 
 python scripts/smoke_windows_seek.py path/to/rusttorrent.exe [--capture waiting.png]
 Use --bursts to send pieces below and above the player's verified buffer threshold.
+Use --repeat-stall to test another stall shortly after a long interruption.
+Add --previous-reserve only when comparing the earlier installer's 2.5 s target.
 Use --trickle to keep sending small pieces while the reserve's deadline runs.
 Use --buffer-speed to change playback speed while waiting for the same torrent pieces.
 Use --buffer-sources to inspect the next missing piece while a verified prefix is held.
@@ -26,6 +28,7 @@ Add --paused to pause before the bookmarked scene arrives and verify the restore
 
 import argparse
 import json
+import math
 from pathlib import Path
 import shutil
 import struct
@@ -34,7 +37,7 @@ import threading
 import time
 
 from smoke_windows_desktop import run_desktop
-from smoke_seek_fixture import Fixture, PIECE, Seed, TARGET
+from smoke_seek_fixture import Fixture, PIECE, SECONDS, Seed, TARGET
 
 
 def verified_on_disk(fixture, pieces):
@@ -224,9 +227,14 @@ def verify_trickle_release(first, released_bytes, target, sent_bytes, verified_t
     return since_first, since_last
 
 
-def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False, buffer_sources=False):
+def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False, buffer_sources=False,
+                  repeat_stall=False, previous_reserve=False):
     first = min(fixture.missing)
-    burst = set(range(first + 1, first + 81))
+    # Keep all 81 pieces of the ordinary recovery run *after* the last
+    # gap. Otherwise the first recovery consumes almost half of that video
+    # and the decoder can hit a third gap before the transport clock moves.
+    last_gap = first + 36 if repeat_stall else first
+    burst = set(range(first + 1, last_gap + 81))
     if not burst.issubset(fixture.missing):
         raise ValueError("Burst fixture requires a missing contiguous range")
     fixture.initial_offer = {first}
@@ -239,6 +247,21 @@ def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False
     released_at = None
     sent_at_release = 0
     last_keepalive = 0
+    preloaded = False
+    if repeat_stall:
+        normal = math.ceil(len(fixture.payload) * 2.5 / SECONDS)
+        repeated = normal if previous_reserve else math.ceil(len(fixture.payload) * 5 / SECONDS)
+        # Give the decoder enough runway to show two seconds of motion before the next gap.
+        second = last_gap
+        opening = set(range(first, second))
+        # A candidate must remain stopped even with enough data for the old target.
+        probe_count = math.ceil(normal / PIECE) - int(previous_reserve)
+        probe = set(range(second, second + probe_count))
+        # Stage the rest out of order. Until the first gap is filled, the reader
+        # cannot start its eight-second partial delivery clock. A separate hole
+        # stops the prefix exactly at the probe even on the earlier installer.
+        required = burst - opening
+        preload = required - {second, second + probe_count}
 
     def advertise(pieces):
         with fixture.mutex:
@@ -252,9 +275,9 @@ def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False
                 pass  # A reconnect receives the current bitfield.
 
     def tick():
-        nonlocal full, near, crossing, released_at, sent_at_release, last_keepalive
-        if buffer_sources and fixture.gate.is_set() and time.monotonic() - last_keepalive >= 2:
-            # Inspect the same connected peer after its only payload piece has arrived.
+        nonlocal full, near, crossing, released_at, sent_at_release, last_keepalive, preloaded
+        if (buffer_sources or repeat_stall) and fixture.gate.is_set() and time.monotonic() - last_keepalive >= 2:
+            # Keep the same peer connected between grants.
             with fixture.mutex:
                 peers = tuple(fixture.peers)
             for peer in peers:
@@ -263,6 +286,29 @@ def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False
                 except ConnectionError:
                     pass
             last_keepalive = time.monotonic()
+        if repeat_stall:
+            if not fixture.gate.is_set() and fixture.requested.is_set() and (work / "first-burst").exists():
+                if fixture.sent_bytes or verified_on_disk(fixture, opening):
+                    raise RuntimeError("Received payload while the first gap was supposed to be empty")
+                advertise(opening)
+                fixture.release()
+            if fixture.advertised == opening and (work / "repeat-ready").exists():
+                if verified_on_disk(fixture, opening) != opening:
+                    raise RuntimeError("The second stall did not follow the full first grant")
+                advertise(preload)
+            if not preloaded and preload.issubset(fixture.served_pieces):
+                if verified_on_disk(fixture, required) == preload:
+                    preloaded = True
+                    (work / "repeat-preloaded").touch()
+            if preloaded and second not in fixture.advertised and (work / "repeat-probe").exists():
+                advertise({second})
+            if not full and (work / "full-burst").exists():
+                if (fixture.advertised != (opening | preload | probe)
+                        or verified_on_disk(fixture, required) != (preload | probe)):
+                    raise RuntimeError("The second reserve did not hold the verified prefix")
+                advertise(burst | {first})
+                full = True
+            return
         if (work / "first-burst").exists() and fixture.requested.is_set():
             fixture.release()
         if fixture.gate.is_set() and not (work / "first-piece-verified").exists():
@@ -316,6 +362,11 @@ def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False
             options.append("-Trickle")
         if buffer_speed:
             options.append("-BufferSpeed")
+        if repeat_stall:
+            options += ["-RepeatStall", "-FirstOffset", str(first * PIECE), "-SecondOffset", str(second * PIECE),
+                        "-NormalTarget", str(normal), "-RepeatTarget", str(repeated), "-ProbeBytes", str(len(probe) * PIECE)]
+            if capture:
+                capture.parent.mkdir(parents=True, exist_ok=True)
         if buffer_sources:
             options.append("-BufferSources")
             (work / "first-offset").write_text(str(first * PIECE), encoding="ascii")
@@ -325,14 +376,14 @@ def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False
         if buffer_sources:
             helpers += ("smoke_windows_buffer_sources.ps1", "smoke_windows_peer_activity.ps1", "smoke_windows_peer_follow.ps1")
         run_desktop(app, work, Path(__file__).with_suffix(".ps1"), options, tick=tick,
-                    timeout=160 if buffer_sources else 130, helpers=helpers)
+                    timeout=210 if repeat_stall else 160 if buffer_sources else 130, helpers=helpers)
     except (RuntimeError, TimeoutError) as error:
         with fixture.mutex:
             complete = len(verified_on_disk(fixture, fixture.served_pieces))
         if capture and (work / "failure.png").exists():
             shutil.copyfile(work / "failure.png", capture.with_stem(capture.stem + "-failed"))
-        if capture and buffer_sources:
-            for name in ("waiting", "changed"):
+        if capture and (buffer_sources or repeat_stall):
+            for name in ("waiting", "changed", "first-wait", "second-empty"):
                 if (work / f"{name}.png").exists():
                     shutil.copyfile(work / f"{name}.png", capture.with_stem(f"{capture.stem}-{name}"))
         raise RuntimeError(f"{error}\nVerified pieces from this peer: {complete}; sent payload bytes: {fixture.sent_bytes}; "
@@ -363,8 +414,24 @@ def verify_bursts(app, work, fixture, capture, trickle=False, buffer_speed=False
         end += 1
     if capture:
         shutil.copyfile(work / "waiting.png", capture)
+        if repeat_stall:
+            shutil.copyfile(work / "first-wait.png", capture.with_stem(capture.stem + "-first"))
+            shutil.copyfile(work / "second-empty.png", capture.with_stem(capture.stem + "-empty"))
         if buffer_speed:
             shutil.copyfile(work / "double-speed.png", capture.with_stem(capture.stem + "-2x"))
+    if repeat_stall:
+        if (report["firstWaitMs"] <= 31000 or not 0 < report["repeatMs"] < 30000
+                or report["stillMs"] < 2000 or report["samples"] < 6
+                or report["targetBytes"] != normal or report["secondTarget"] != repeated
+                or (end - second) * PIECE < repeated):
+            raise RuntimeError(f"Unexpected repeat recovery at verified byte {end * PIECE}: {report}")
+        print(f"First gap at {first * PIECE} B held empty for {report['firstWaitMs']} ms. "
+              f"Second gap at {second * PIECE} B reached {report['repeatMs']} ms after the first grant. "
+              f"Stationary marker and clock for {report['stillMs']} ms across {report['samples']} samples. "
+              f"Full reserves: {normal} B then {repeated} B. Held {len(probe) * PIECE} B before the final grant. "
+              f"Moving picture and clock: {report['stalled']} to {report['recovered']} s, "
+              f"{report['stalledAgain']} to {report['playing']} s.")
+        return
     if buffer_speed:
         if near * PIECE != report["heldBytes"] or not report["slowBytes"] <= report["heldBytes"] < report["fastBytes"]:
             raise RuntimeError(f"The fixed peer offer does not match the native statistics: {report}")
@@ -796,6 +863,8 @@ def main():
     modes.add_argument("--baseline", action="store_true")
     modes.add_argument("--from-stall", action="store_true", help="seek after playback has visibly stalled on its original range")
     modes.add_argument("--bursts", action="store_true", help="exhaust a playing stream, offer one piece, then a contiguous reserve")
+    modes.add_argument("--repeat-stall", action="store_true", help="wait over 31 s with no bytes and verify a second recovery within 30 s")
+    parser.add_argument("--previous-reserve", action="store_true", help="expect the previous 2.5 s second target with --repeat-stall")
     modes.add_argument("--trickle", action="store_true", help="offer three timed pieces and check the partial reserve deadline")
     modes.add_argument("--buffer-speed", action="store_true", help="change speed during a real stall and release the same verified prefix")
     modes.add_argument("--buffer-sources", action="store_true", help="follow the missing piece while a real read buffer fills")
@@ -822,6 +891,8 @@ def main():
     parser.add_argument("--ready-range", action="store_true",
                         help="with --resume, open an already verified saved scene without receiving data from the peer")
     args = parser.parse_args()
+    if args.previous_reserve and not args.repeat_stall:
+        parser.error("--previous-reserve requires --repeat-stall")
     if args.library_scene and not args.return_seek:
         parser.error("--library-scene requires --return-seek")
     if (args.startup_prefix_seconds or args.startup_diagnostics) and not args.startup:
@@ -848,7 +919,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rusttorrent-seek-") as directory:
         # Match the native folder label even if Windows returns an 8.3 TEMP path.
         work = Path(directory).resolve(strict=True)
-        bursts = args.bursts or args.trickle or args.buffer_speed or args.buffer_sources
+        bursts = args.bursts or args.trickle or args.buffer_speed or args.buffer_sources or args.repeat_stall
         if (args.paused or args.keyboard_seek) and (bursts or args.remove_playing):
             parser.error("--paused and --keyboard-seek are only supported when seeking")
         if args.resume and args.keyboard_seek:
@@ -877,7 +948,8 @@ def main():
                 verify_startup(app, work, fixture, args.startup, initial_seconds, args.startup_diagnostics, args.capture)
             elif bursts:
                 verify_bursts(app, work, fixture, args.capture, trickle=args.trickle, buffer_speed=args.buffer_speed,
-                              buffer_sources=args.buffer_sources)
+                              buffer_sources=args.buffer_sources, repeat_stall=args.repeat_stall,
+                              previous_reserve=args.previous_reserve)
             elif args.resume:
                 verify_resume(app, work, fixture, args.paused, args.probe_read, args.ready_range, args.capture)
             elif args.interrupted_seek:

@@ -116,6 +116,191 @@ async fn stalled_peer_timer_keeps_a_source_that_continues_to_deliver_blocks() ->
     check_blocked_range(OwnerReply::BothBlocks).await
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_yields_the_next_gap_on_the_first_verified_read() -> Result<()> {
+    check_read_ahead_takeover(false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_ignores_read_ahead_from_a_superseded_range() -> Result<()> {
+    check_read_ahead_takeover(true).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn closing_a_probe_wakes_an_idle_peer_for_the_original_blocked_get() -> Result<()> {
+    use tokio::time::{Instant, sleep, timeout_at};
+
+    const REQUEST: u8 = 6;
+    const CANCEL: u8 = 8;
+    const TARGET: u32 = 2;
+    const ONLY_TARGET: u8 = 0x80 >> TARGET;
+    timeout(Duration::from_secs(15), async {
+        let tmp = tempfile::tempdir()?;
+        let (engine, id, slow, fresh) = two_peer_transfer(tmp.path(), true).await?;
+        let handle = engine.handle(id)?;
+        handle.wait_until_initialized().await?;
+        let hash = handle.info_hash().as_string();
+        let (url, activity) = engine.observed_media_url(id, 0, &hash).await?;
+        let offset = u64::from(TARGET * LENGTH);
+        let end = offset + u64::from(LENGTH) - 1;
+        let original = reqwest::Client::builder().no_proxy().build()?
+            .get(&url).header("Range", format!("bytes={offset}-{end}"))
+            .send().await?.error_for_status()?;
+        while !activity.pending_reads().still_waiting() {
+            sleep(Duration::from_millis(10)).await;
+        }
+        let wait = activity.pending_reads();
+        engine.resume_confirmed(id, &hash).await?;
+        let mut owner = accept_peer(&slow, ONLY_TARGET).await?;
+        expect_block(&mut owner, REQUEST, TARGET, 0).await?;
+        supply(&mut owner, TARGET, 0, 3).await?;
+        expect_block(&mut owner, REQUEST, TARGET, BLOCK).await?;
+        let requested = Instant::now();
+
+        // Neither peer has byte zero. Connect the helper only once this probe
+        // has displaced the original GET, so it has no earlier retry timer.
+        let endpoint = Url::parse(&url)?;
+        let mut probe = TcpStream::connect(("127.0.0.1", endpoint.port().unwrap())).await?;
+        probe.write_all(format!(
+            "GET {} HTTP/1.1\r\nHost: localhost\r\nRange: bytes=0-0\r\nConnection: close\r\n\r\n",
+            endpoint.path(),
+        ).as_bytes()).await?;
+        while !activity.still_downloading_at(0) {
+            sleep(Duration::from_millis(10)).await;
+        }
+        assert!(!wait.still_waiting());
+        let connected = Instant::now();
+        let mut helper = accept_peer(&fresh, ONLY_TARGET).await?;
+        while activity.piece_sources(offset).context("unexpected verification")?.announced != 2 {
+            sleep(Duration::from_millis(10)).await;
+        }
+        {
+            // Preserve one socket read across the two-second stall deadline.
+            let takeover = expect_block(&mut helper, REQUEST, TARGET, BLOCK);
+            tokio::pin!(takeover);
+            assert!(timeout_at(requested + Duration::from_millis(2250), takeover.as_mut()).await.is_err());
+            assert!(activity.still_downloading_at(0));
+            drop(probe);
+            // No new read, peer announcement or payload can wake the helper.
+            timeout_at(connected + Duration::from_millis(4500), async {
+                takeover.await?;
+                expect_block(&mut owner, CANCEL, TARGET, BLOCK).await
+            }).await.context("restored GET waited for the five-second idle poll")??;
+        }
+        assert!(wait.still_waiting(), "the original GET and its wait must survive the probe");
+        assert_eq!(handle.payload_totals(), (u64::from(BLOCK), 0));
+        supply(&mut helper, TARGET, BLOCK, 3).await?;
+        assert_eq!(&original.bytes().await?[..], &vec![3; LENGTH as usize][..]);
+        assert_eq!(handle.stats().progress_bytes, u64::from(LENGTH));
+        assert_eq!(handle.payload_totals(), (u64::from(LENGTH), 0));
+        engine.stop().await;
+        Ok(())
+    }).await?
+}
+
+async fn check_read_ahead_takeover(supersede: bool) -> Result<()> {
+    use tokio::time::{Instant, sleep, timeout_at};
+
+    const REQUEST: u8 = 6;
+    const CANCEL: u8 = 8;
+    const ISLAND: u32 = 1;
+    const GAP: u32 = 2;
+
+    timeout(Duration::from_secs(15), async {
+        let tmp = tempfile::tempdir()?;
+        let (engine, id, slow, fresh) = two_peer_transfer(tmp.path(), true).await?;
+        let handle = engine.handle(id)?;
+        handle.wait_until_initialized().await?;
+        let latest = Arc::new(AtomicU64::new(1));
+        let start = u64::from(ISLAND * LENGTH);
+        let gap = u64::from(GAP * LENGTH);
+        let size = u64::from(2 * LENGTH);
+        let open = |request| handle.clone().stream_range_with_request(
+            0, start, size, Some((request, latest.clone())),
+        );
+        let mut reader = open(1).await?;
+        engine.resume_confirmed(id, &handle.info_hash().as_string()).await?;
+
+        // Piece zero stays missing. The player can drain piece one while
+        // the owner of piece two withholds its second block.
+        let mut owner = accept_peer(&slow, 0x60).await?;
+        for offset in [0, BLOCK] {
+            expect_block(&mut owner, REQUEST, ISLAND, offset).await?;
+            supply(&mut owner, ISLAND, offset, 2).await?;
+        }
+        handle.wait_for_verified_offsets(0, &[start]).await?;
+        expect_block(&mut owner, REQUEST, GAP, 0).await?;
+        supply(&mut owner, GAP, 0, 3).await?;
+        expect_block(&mut owner, REQUEST, GAP, BLOCK).await?;
+        let requested = Instant::now();
+
+        // Leave the previous request alive, with a successful read on the
+        // same island. Only the latest range may justify a takeover.
+        let previous = if supersede {
+            let mut prefix = [0; 4096];
+            reader.read_exact(&mut prefix).await?;
+            assert_eq!(prefix, [2; 4096]);
+            latest.store(2, Ordering::Release);
+            Some(std::mem::replace(&mut reader, open(2).await?))
+        } else {
+            None
+        };
+        let live = handle.live().context("missing live download")?;
+        let mut helper = accept_peer(&fresh, 0x20).await?; // Only the gap, no speed sample.
+        timeout_at(requested + Duration::from_millis(1500), async {
+            while live.missing_piece_sources(0, gap).context("unexpected verification")?.announced != 2 {
+                sleep(Duration::from_millis(10)).await;
+            }
+            Ok::<_, anyhow::Error>(())
+        }).await.context("helper did not announce the gap before the stall deadline")??;
+
+        let mut bytes = vec![0; 4096];
+        {
+            // Keep the same socket read across the deadline so a partial
+            // message cannot be lost. Registration alone must stay silent.
+            let takeover = expect_block(&mut helper, REQUEST, GAP, BLOCK);
+            tokio::pin!(takeover);
+            assert!(
+                timeout_at(requested + Duration::from_millis(2250), takeover.as_mut()).await.is_err(),
+                "helper took over before the current range consumed any bytes"
+            );
+            reader.read_exact(&mut bytes).await?;
+            assert_eq!(reader.get_ref().position(), start + bytes.len() as u64);
+            assert!(!reader.get_ref().waiting_for_piece());
+            timeout_at(requested + Duration::from_millis(4500), async {
+                takeover.await?;
+                expect_block(&mut owner, CANCEL, GAP, BLOCK).await
+            }).await.context("the verified read did not wake the idle helper")??;
+        }
+
+        assert_eq!(handle.stats().progress_bytes, u64::from(LENGTH));
+        assert_eq!(handle.payload_totals(), (u64::from(LENGTH + BLOCK), 0));
+        assert!(!handle.file_byte_verified(0, gap));
+        supply(&mut helper, GAP, BLOCK, 3).await?;
+        // Never poll the reader at the gap until the helper has repaired it.
+        handle.wait_for_verified_offsets(0, &[gap]).await?;
+        assert!(reader.get_ref().position() < gap);
+        reader.read_to_end(&mut bytes).await?;
+        assert_eq!(bytes.len() as u64, size);
+        let (first, second) = bytes.split_at(LENGTH as usize);
+        assert!(first.iter().all(|&byte| byte == 2));
+        assert!(second.iter().all(|&byte| byte == 3));
+        assert!(!handle.file_byte_verified(0, 0));
+        assert!(!handle.file_byte_verified(0, start + size));
+        assert_eq!(handle.stats().progress_bytes, size);
+        assert_eq!(handle.payload_totals(), (size, 0));
+        let stats = live.per_peer_stats_snapshot(Default::default());
+        let secondary = &stats.peers[&fresh.local_addr()?.to_string()].counters;
+        assert_eq!(secondary.times_i_stole, 1);
+        assert_eq!(secondary.fetched_chunks, 1);
+        assert_eq!(secondary.downloaded_and_checked_pieces, 0);
+        drop(previous);
+        drop(reader);
+        engine.stop().await;
+        Ok(())
+    }).await?
+}
+
 async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
     use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 

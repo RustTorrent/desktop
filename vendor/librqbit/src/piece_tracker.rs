@@ -68,9 +68,9 @@ impl BlockProgress {
         }
     }
 
-    fn remaining(&self) -> Duration {
+    fn remaining(&self, timeout: Duration) -> Duration {
         let elapsed = self.waiting_since.map(|start| start.elapsed()).unwrap_or_default();
-        UNANSWERED_STREAM_REQUEST.saturating_sub(elapsed)
+        timeout.saturating_sub(elapsed)
     }
 }
 
@@ -117,29 +117,30 @@ impl InflightPiece {
         true
     }
 
-    fn protected_interval(&self, clean_retry: bool) -> Duration {
+    fn measured_delay(&self, limit: Duration, clean_retry: bool) -> Duration {
         let progress = self.progress.lock().unwrap();
-        if clean_retry
-            || self.previous != PreviousOwner::None
-            || self.inherited_start.is_some()
-            || progress.accepted_any
-        {
-            // A quick peer cannot discard a good block or repeatedly restart
-            // a single-source retry while new blocks are still coming in.
-            progress.remaining()
-        } else {
-            Duration::ZERO
+        if progress.accepted_any {
+            // Keep the whole-piece estimate and protect recent progress.
+            return limit.saturating_sub(self.started.elapsed())
+                .max(progress.remaining(UNANSWERED_STREAM_REQUEST));
         }
+        // A blocked reader can inherit a reservation held by a local limiter.
+        // Start even the fast helper's deadline at the first request on the wire.
+        let timeout = if clean_retry || self.previous != PreviousOwner::None || self.inherited_start.is_some() {
+            limit.max(UNANSWERED_STREAM_REQUEST)
+        } else {
+            limit
+        };
+        progress.remaining(timeout)
     }
 
     fn retry_after(&self, average: Option<Duration>, factor: u32, clean_retry: bool) -> Option<Duration> {
         if let Some(average) = average {
             let limit = average.saturating_mul(factor).max(MIN_STREAM_TAKEOVER);
-            let delay = limit.saturating_sub(self.started.elapsed());
-            return Some(delay.max(self.protected_interval(clean_retry)));
+            return Some(self.measured_delay(limit, clean_retry));
         }
         (!matches!(self.previous, PreviousOwner::Connected(_)))
-            .then(|| self.progress.lock().unwrap().remaining())
+            .then(|| self.progress.lock().unwrap().remaining(UNANSWERED_STREAM_REQUEST))
     }
 }
 
@@ -257,7 +258,11 @@ impl PieceTracker {
     ///
     /// If `Stolen` is returned, the caller MUST call `peers.on_steal()` to notify
     /// the old peer and update counters.
-    pub fn acquire_piece<I, P, S>(&mut self, mut req: AcquireRequest<I, P, S>) -> AcquireResult
+    pub(crate) fn acquire_for_playback<I, P, S>(
+        &mut self,
+        mut req: AcquireRequest<I, P, S>,
+        windows: &[std::ops::Range<u64>],
+    ) -> AcquireResult
     where
         I: Iterator<Item = ValidPieceIndex>,
         P: Fn(ValidPieceIndex) -> bool,
@@ -278,13 +283,31 @@ impl PieceTracker {
             return result;
         }
 
+        // Only rescue the first gap ahead of each moving reader. A healthy
+        // owner or a piece awaiting verification closes this window. Skip
+        // distant holes even when the helper advertises only those pieces.
+        let mut protected = Vec::new();
+        for window in windows {
+            let Some(piece) = self.first_gap(window) else { continue };
+            if req.waiting_pieces.contains(&piece) { continue; }
+            // A measured peer can also take the ordinary slow-owner path
+            // below. Do not let a reservation held by a local rate limit
+            // count as time on the wire via that second path.
+            if req.peer_avg_time.is_some() {
+                protected.push(piece);
+            }
+            if let Some(result) = self.try_reader_piece(&req, piece, None, SLOW_PEER_FACTOR, &mut retry) {
+                return result;
+            }
+        }
+
         for piece in &mut req.read_ahead {
             if self.available_to_stream(piece) && (req.peer_has_piece)(piece) {
                 return self.reserve_piece(piece, req.peer);
             }
         }
 
-        if let Some(result) = self.try_steal(&req, SLOW_PEER_FACTOR) {
+        if let Some(result) = self.try_steal(&req, SLOW_PEER_FACTOR, &protected) {
             return result;
         }
 
@@ -304,11 +327,32 @@ impl PieceTracker {
         {
             return result;
         }
-        if let Some(result) = self.try_steal(&req, 3) {
+        if let Some(result) = self.try_steal(&req, 3, &protected) {
             return result;
         }
 
         retry.map_or(AcquireResult::NoneAvailable, AcquireResult::RetryAfter)
+    }
+
+    #[cfg(test)]
+    fn acquire_piece<I, P, S>(&mut self, req: AcquireRequest<I, P, S>) -> AcquireResult
+    where
+        I: Iterator<Item = ValidPieceIndex>,
+        P: Fn(ValidPieceIndex) -> bool,
+        S: Fn(ValidPieceIndex) -> bool,
+    {
+        self.acquire_for_playback(req, &[])
+    }
+
+    pub(crate) fn first_gap(&self, window: &std::ops::Range<u64>) -> Option<ValidPieceIndex> {
+        if window.is_empty() { return None; }
+        let lengths = self.chunks.get_lengths();
+        let piece = u64::from(lengths.default_piece_length());
+        let first = usize::try_from(window.start / piece).ok()?;
+        let end = usize::try_from(window.end.div_ceil(piece)).ok()?;
+        let have = self.chunks.get_have_pieces().as_slice();
+        let missing = have.get(first..end)?.first_zero()?;
+        lengths.validate_piece_index((first + missing).try_into().ok()?)
     }
 
     fn available_to_stream(&self, piece: ValidPieceIndex) -> bool {
@@ -344,22 +388,38 @@ impl PieceTracker {
         S: Fn(ValidPieceIndex) -> bool,
     {
         for &piece in req.waiting_pieces {
-            let Some(owner) = self.get_inflight(piece) else { continue };
-            if owner.peer == req.peer || !(req.peer_has_piece)(piece) {
-                continue;
+            if let Some(result) = self.try_reader_piece(req, piece, req.peer_avg_time, factor, retry) {
+                return Some(result);
             }
-            let Some(mut delay) = owner.retry_after(req.peer_avg_time, factor, self.single_source.contains(&piece)) else {
-                continue;
-            };
-            if delay.is_zero() {
-                if let Some(result) = self.take_over(piece, req.peer, &req.can_steal) {
-                    return Some(result);
-                }
-                // A short-lived storage guard need not cost a full idle poll.
-                delay = MIN_STREAM_TAKEOVER;
-            }
-            *retry = Some(retry.map_or(delay, |old| old.min(delay)));
         }
+        None
+    }
+
+    fn try_reader_piece<I, P, S>(
+        &mut self,
+        req: &AcquireRequest<I, P, S>,
+        piece: ValidPieceIndex,
+        average: Option<Duration>,
+        factor: u32,
+        retry: &mut Option<Duration>,
+    ) -> Option<AcquireResult>
+    where
+        I: Iterator<Item = ValidPieceIndex>,
+        P: Fn(ValidPieceIndex) -> bool,
+        S: Fn(ValidPieceIndex) -> bool,
+    {
+        let owner = self.get_inflight(piece)?;
+        if owner.peer == req.peer || !(req.peer_has_piece)(piece) { return None; }
+        // Before a real wait, ignore the helper's average. Only an unanswered
+        // network request can justify a switch, never a local limit or write.
+        let mut delay = owner.retry_after(average, factor, self.single_source.contains(&piece))?;
+        if delay.is_zero() {
+            if let Some(result) = self.take_over(piece, req.peer, &req.can_steal) {
+                return Some(result);
+            }
+            delay = MIN_STREAM_TAKEOVER;
+        }
+        *retry = Some(retry.map_or(delay, |old| old.min(delay)));
         None
     }
 
@@ -368,6 +428,7 @@ impl PieceTracker {
         &mut self,
         req: &AcquireRequest<I, P, S>,
         threshold: u32,
+        protected: &[ValidPieceIndex],
     ) -> Option<AcquireResult>
     where
         I: Iterator<Item = ValidPieceIndex>,
@@ -384,9 +445,9 @@ impl PieceTracker {
             .filter_map(|(piece, state)| Some((piece, state.download()?)))
             // A generic end-of-queue steal must not bypass the reader's
             // timing rule or immediately reclaim a newly reassigned piece.
-            .filter(|(p, info)| info.peer != req.peer && !req.waiting_pieces.contains(p))
+            .filter(|(p, info)| info.peer != req.peer && !req.waiting_pieces.contains(p) && !protected.contains(p))
             .filter(|(p, info)| info.started.elapsed() >= min_elapsed && (req.peer_has_piece)(**p))
-            .filter(|(p, info)| info.protected_interval(self.single_source.contains(p)).is_zero())
+            .filter(|(p, info)| info.measured_delay(Duration::ZERO, self.single_source.contains(p)).is_zero())
             .map(|(p, info)| (*p, info.started.elapsed()))
             .max_by_key(|(_, elapsed)| *elapsed)?;
 
@@ -581,6 +642,8 @@ mod tests {
     use crate::{bitv::BitV as BitVTrait, type_aliases::BF};
     use librqbit_core::{constants::CHUNK_SIZE, lengths::Lengths};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+    include!("piece_tracker/approach_tests.rs");
 
     fn peer(id: u8) -> PeerHandle {
         SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, id)), 6881)
@@ -988,6 +1051,14 @@ mod tests {
         (tracker, pieces, make_test_file_infos(3))
     }
 
+    fn slow_stream_on_wire() -> (PieceTracker, [ValidPieceIndex; 3], FileInfos) {
+        let (tracker, pieces, files) = slow_stream();
+        let owner = tracker.get_inflight(pieces[0]).unwrap();
+        owner.request_sent(peer(1));
+        owner.progress.lock().unwrap().waiting_since = Some(owner.started);
+        (tracker, pieces, files)
+    }
+
     fn only_source_for_wait(
         tracker: &mut PieceTracker, files: &FileInfos, piece: ValidPieceIndex,
         candidate: PeerHandle, average: Option<Duration>, can_write: bool,
@@ -1090,7 +1161,7 @@ mod tests {
 
     #[test]
     fn stalled_peer_end_of_queue_keeps_the_shorter_measured_threshold() {
-        let (mut tracker, [piece, ..], files) = slow_stream();
+        let (mut tracker, [piece, ..], files) = slow_stream_on_wire();
         let average = Some(Duration::from_secs(2));
         assert!(matches!(
             only_source_for_wait(&mut tracker, &files, piece, peer(2), average, true),
@@ -1098,6 +1169,7 @@ mod tests {
         ));
         let ActivePiece::Downloading(owner) = tracker.active.get_mut(&piece).unwrap() else { unreachable!() };
         owner.started -= Duration::from_secs(3);
+        owner.progress.get_mut().unwrap().waiting_since = Some(owner.started);
         assert!(matches!(
             only_source_for_wait(&mut tracker, &files, piece, peer(2), average, true),
             AcquireResult::Stolen { from_peer, .. } if from_peer == peer(1)
@@ -1300,7 +1372,7 @@ mod tests {
 
     #[test]
     fn overdue_read_changes_owner_before_any_speculative_reads() {
-        let (mut tracker, [blocked, ahead, background], files) = slow_stream();
+        let (mut tracker, [blocked, ahead, background], files) = slow_stream_on_wire();
         tracker.reserve_piece(background, peer(3));
         assert!(tracker.owns_download(blocked, peer(1)));
         assert!(!tracker.owns_download(blocked, peer(2)));
@@ -1347,7 +1419,7 @@ mod tests {
 
     #[test]
     fn another_free_waiting_read_precedes_an_overdue_owner() {
-        let (mut tracker, [blocked, ahead, free], files) = slow_stream();
+        let (mut tracker, [blocked, ahead, free], files) = slow_stream_on_wire();
         let result = tracker.acquire_piece(AcquireRequest {
             peer: peer(2),
             peer_avg_time: Some(Duration::from_millis(100)),
@@ -1374,7 +1446,11 @@ mod tests {
             ("no samples", true, peer(2), None, true, true),
             ("under threshold", true, peer(2), Some(Duration::from_secs(1)), true, true),
         ] {
-            let (mut tracker, [blocked, ahead, _], files) = slow_stream();
+            let (mut tracker, [blocked, ahead, _], files) = if average.is_some() {
+                slow_stream_on_wire()
+            } else {
+                slow_stream()
+            };
             let head = [blocked];
             let checked = std::cell::Cell::new(false);
             let result = tracker.acquire_piece(AcquireRequest {

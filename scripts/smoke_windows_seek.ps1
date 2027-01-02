@@ -1,6 +1,7 @@
 # UI worker launched by smoke_windows_seek.py on a private Windows desktop.
 param([string]$Application, [string]$Work, [switch]$Baseline, [switch]$FromStall, [switch]$Paused,
       [switch]$Bursts, [switch]$Trickle, [switch]$BufferSpeed, [switch]$BufferSources, [string]$RemovePlaying, [switch]$KeyboardSeek, [switch]$SavedScene,
+      [switch]$RepeatStall, [long]$FirstOffset, [long]$SecondOffset, [long]$NormalTarget, [long]$RepeatTarget, [long]$ProbeBytes,
       [switch]$Resume, [switch]$ProbeRead, [switch]$ReadyRange, [switch]$CaptureFrames, [switch]$ReturnSeek, [switch]$RelativeSeek, [switch]$LibraryScene,
       [ValidateSet('close','crash','reopen')][string]$InterruptedSeek, [switch]$DetachedContinue,
       [ValidateSet('integrated','detached','compact','shared')][string]$StorageHold,
@@ -495,8 +496,131 @@ function Test-VoluntaryPause {
     return @($position, $advanced)
 }
 
+function Wait-FullReserve([long]$target) {
+    $null = Wait-Until "native statistics recording a full $target B reserve" {
+        $labels = @((Controls) | ForEach-Object { Label $_ })
+        # On the previous installer both targets are identical. The first
+        # result remains on screen while the second live reserve is filling.
+        ($labels -ccontains 'Reserva completa') -and ($labels -ccontains "$target de $target B") -and
+            (-not $RepeatStall -or -not ($labels -match '^\d+ / \d+ B$'))
+    }
+}
+
+function Confirm-HeldPicture($frame, $clock, $name) {
+    $sample = Picture-Sample
+    if (-not (Named $waitLabel) -or (Playback-Time) -ne $clock -or -not (Same-FrameSize $frame $sample) -or
+        [Math]::Abs($sample[4] - $frame[4]) -gt 2) {
+        throw "Expected the same stalled picture at $clock s. Original $frame, now $sample"
+    }
+    $image = Get-WindowBitmap
+    try { $image.Save((Join-Path $Work $name), [Drawing.Imaging.ImageFormat]::Png) }
+    finally { $image.Dispose() }
+}
+
+function Wait-StableRepeatPicture($held, $recovered, $sinceGrant) {
+    # The decoder can still present queued frames after the read hits a gap.
+    # Observe the painted marker as well as the whole-second transport clock.
+    $reference = $null
+    $samples = 0
+    $still = [Diagnostics.Stopwatch]::new()
+    while ($sinceGrant.ElapsedMilliseconds -lt 30000) {
+        if ($app.HasExited) { throw 'Player exited before the second picture settled' }
+        try {
+            $clock = Playback-Time
+            $frame = Picture-Sample
+            if (-not (Same-FrameSize $held $frame)) { throw 'The picture resized on the second stall' }
+            if ($clock -lt $recovered -or -not (Named $waitLabel) -or
+                -not (Stat-ValueRect 'Reserva de lectura' "0 / $RepeatTarget B") -or
+                -not (Stat-ValueRect 'Lectura pendiente' "$SecondOffset B")) {
+                $reference = $null
+            } else {
+                if (-not $reference -or $clock -ne $referenceClock -or
+                    [Math]::Abs($frame[4] - $reference[4]) -gt 2) {
+                    $reference = $frame
+                    $referenceClock = $clock
+                    $samples = 0
+                    $still.Restart()
+                }
+                $samples++
+                if ($samples -ge 6 -and $still.ElapsedMilliseconds -ge 2000) {
+                    return @{frame=$reference; clock=$referenceClock; samples=$samples; stillMs=$still.ElapsedMilliseconds}
+                }
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] { $reference = $null }
+        Start-Sleep -Milliseconds 130
+    }
+    throw "No stable empty second hold within 30 s of the first grant. Last clock $clock s, frame $frame"
+}
+
+function Test-RepeatStall($held, $stalled, [long]$target) {
+    if ($target -ne $NormalTarget) { throw "First reserve $target B, expected $NormalTarget B" }
+    $null = Wait-Until 'first missing byte in playback statistics' { Stat-ValueRect 'Lectura pendiente' "$FirstOffset B" }
+    # Count from the confirmed hold, well past the repeat window. No data
+    # arrives during this wait, so the partial delivery deadline cannot start.
+    $empty = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 500
+        if ($app.HasExited) { throw 'Player exited during the empty first reserve' }
+    } while ($empty.ElapsedMilliseconds -lt 32000)
+    Confirm-HeldPicture $held $stalled 'first-wait.png'
+    if (-not (Stat-ValueRect 'Lectura pendiente' "$FirstOffset B") -or
+        -not (Stat-ValueRect 'Reserva de lectura' "0 / $target B") -or (Reserve-Percent) -ne 0) {
+        throw 'The initial empty reserve changed before a single block was granted'
+    }
+    $firstWait = $empty.ElapsedMilliseconds
+    # Starting before the first grant gives an upper bound on the time
+    # between recovery and the next stall, including decoder and UI latency.
+    $sinceGrant = [Diagnostics.Stopwatch]::StartNew()
+    [IO.File]::WriteAllText((Join-Path $Work 'first-burst'), '')
+    Wait-FullReserve $target
+    $recovered = Wait-RecoveredPicture $held $stalled
+    $again = Wait-Until 'second empty reserve at the end of the first grant' {
+        $r = Read-Reserve
+        if ($r -and $r[0] -eq 0 -and (Named $waitLabel) -and (Reserve-Percent) -eq 0 -and
+            (Stat-ValueRect 'Lectura pendiente' "$SecondOffset B")) { return ,$r }
+    } 25
+    $repeatMs = $sinceGrant.ElapsedMilliseconds
+    if ($repeatMs -ge 30000) { throw "Second stall took $repeatMs ms from the first grant" }
+    if ($again[1] -ne $RepeatTarget) { throw "Second reserve $($again[1]) B, expected $RepeatTarget B after $repeatMs ms" }
+    [IO.File]::WriteAllText((Join-Path $Work 'repeat-ready'), '')
+    $stable = Wait-StableRepeatPicture $held $recovered $sinceGrant
+    $secondHeld = $stable.frame
+    $secondClock = $stable.clock
+    # Let even a slow peer finish the pieces behind both gaps before we
+    # allow the first readable byte to start the partial delivery deadline.
+    $null = Wait-Until 'verified pieces behind both holes in the second reserve' {
+        Test-Path -LiteralPath (Join-Path $Work 'repeat-preloaded')
+    } 35
+    if (-not (Stat-ValueRect 'Reserva de lectura' "0 / $RepeatTarget B") -or (Reserve-Percent) -ne 0 -or
+        -not (Stat-ValueRect 'Lectura pendiente' "$SecondOffset B")) {
+        throw 'Out-of-order pieces changed the empty second reserve'
+    }
+    Confirm-HeldPicture $secondHeld $secondClock 'second-empty.png'
+    [IO.File]::WriteAllText((Join-Path $Work 'repeat-probe'), '')
+    $null = Wait-Until 'verified prefix held below the second reserve target' {
+        $r = Read-Reserve
+        $r -and $r[0] -eq $ProbeBytes -and $r[1] -eq $RepeatTarget -and
+            (Reserve-Percent) -eq [Math]::Floor(100.0 * $ProbeBytes / $RepeatTarget)
+    }
+    Start-Sleep -Milliseconds 750
+    Confirm-HeldPicture $secondHeld $secondClock 'waiting.png'
+    if (-not (Stat-ValueRect 'Reserva de lectura' "$ProbeBytes / $RepeatTarget B") -or
+        -not (Stat-ValueRect 'Lectura pendiente' "$($SecondOffset + $ProbeBytes) B")) {
+        throw 'The second verified prefix was no longer held at its expected byte'
+    }
+    [IO.File]::WriteAllText((Join-Path $Work 'full-burst'), '')
+    Wait-FullReserve $RepeatTarget
+    # Keep the same overlay, framebuffer and visible clock for this
+    # comparison. Closing statistics lets the transport auto-hide.
+    $advanced = Wait-RecoveredPicture $secondHeld $secondClock
+    Invoke-Button 'Cerrar estadísticas'
+    return @{firstWaitMs=$firstWait; repeatMs=$repeatMs; stillMs=$stable.stillMs; samples=$stable.samples;
+        targetBytes=$target; secondTarget=$again[1];
+        stalled=$stalled; recovered=$recovered; stalledAgain=$secondClock; playing=$advanced}
+}
+
 function Test-BurstPlayback {
-    $resumeTimes = if (-not ($Trickle -or $BufferSpeed -or $BufferSources)) { Test-VoluntaryPause }
+    $resumeTimes = if (-not ($Trickle -or $BufferSpeed -or $BufferSources -or $RepeatStall)) { Test-VoluntaryPause }
     $initial = Picture-Sample
     $null = Wait-Until 'original playing stream runs out of pieces' { Named $waitLabel } 35
     $stalled = Playback-Time
@@ -536,6 +660,7 @@ function Test-BurstPlayback {
     $stalled = Wait-Until 'stalled reference clock' { $t = Playback-Time; if ($t -gt 0) { $t } }
     if ($BufferSpeed) { return Test-BufferSpeed $held $stalled $initialReserve[1] }
     if ($BufferSources) { return Test-BufferSources }
+    if ($RepeatStall) { return Test-RepeatStall $held $stalled $initialReserve[1] }
     [IO.File]::WriteAllText((Join-Path $Work 'first-burst'), '')
     $null = Wait-Until 'first contiguous 64 KiB piece verified on disk' {
         Test-Path -LiteralPath (Join-Path $Work 'first-piece-verified')
@@ -572,11 +697,7 @@ function Test-BurstPlayback {
     [IO.File]::WriteAllText((Join-Path $Work 'full-burst'), '')
     try { $image.Save((Join-Path $Work 'waiting.png'), [Drawing.Imaging.ImageFormat]::Png) }
     finally { $image.Dispose() }
-    $target = $initialReserve[1]
-    $null = Wait-Until 'native statistics recording a full reserve' {
-        $labels = @((Controls) | ForEach-Object { Label $_ })
-        ($labels -ccontains 'Reserva completa') -and ($labels -ccontains "$target de $target B")
-    }
+    Wait-FullReserve $initialReserve[1]
     [IO.File]::WriteAllText((Join-Path $Work 'full-reserve-recorded'), '')
     Invoke-Button 'Cerrar estadísticas'
     $advanced = Wait-RecoveredPicture $held $stalled
