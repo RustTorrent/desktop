@@ -4,7 +4,7 @@
 
 RustTorrent is a native Windows torrent client written in Rust. Choose the files you want, set a destination and start watching a video while it downloads. The built-in player reads verified pieces from disk and gives priority to the part you’re watching.
 
-[Download for Windows x64](https://github.com/RustTorrent/desktop/releases/latest) · [Website](https://rusttorrent.com/) · [Features](https://rusttorrent.com/features/) · [Build from source](#build-from-source) · [What’s new](CHANGELOG.md)
+[Download for Windows x64](https://rusttorrent.com/download/) · [Website](https://rusttorrent.com/) · [Features](https://rusttorrent.com/features/) · [Build from source](#build-from-source) · [What’s new](CHANGELOG.md)
 
 ![RustTorrent on Windows. Right-click a transfer to open the download folder, choose files or change trackers.](docs/screenshots/windows-library.png)
 
@@ -14,8 +14,10 @@ RustTorrent installs for your Windows account and includes the player and codecs
 
 For a new profile, setup offers two independent choices. You can start RustTorrent with Windows and [share usage statistics](#usage-statistics). Both start checked. Clear **Share usage statistics** to opt out before the first launch. An upgrade keeps the profile’s existing choices.
 
-1. Open the [latest Windows release](https://github.com/RustTorrent/desktop/releases/latest). Under **Assets**, download the file ending in `-windows-x64.msi` and `SHA256SUMS.txt` from the same release.
-2. **Windows may show an unknown publisher.** The MSI has no Windows publisher certificate. To check for download corruption, run these lines in PowerShell. When prompted, paste the full path of the MSI.
+1. [Download RustTorrent for Windows x64](https://rusttorrent.com/download/). The download button gets the MSI directly from GitHub.
+2. **Windows may show an unknown publisher.** The MSI has no Windows publisher certificate. Under **Check the installer** on the download page, select the MSI to compare its size and SHA-256 in your browser. The file stays on your computer.
+
+   For a manual check, get `SHA256SUMS.txt` from the [same GitHub release](https://github.com/RustTorrent/desktop/releases/latest) and run these lines in PowerShell. When prompted, paste the full path of the MSI.
 
    ```powershell
    $installer = (Read-Host 'Full path of the downloaded MSI').Trim('"')
