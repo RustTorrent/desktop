@@ -231,11 +231,25 @@ impl Session {
         ctx.request_repaint();
     }
 
-    pub(crate) fn begin_frame(&mut self, ctx: &egui::Context, library: &LibraryUi) {
+    pub(crate) fn begin_frame(&mut self, ctx: &egui::Context, library: &mut LibraryUi) {
+        if self.exiting {
+            // Quit ends the background update window, but it does not reveal
+            // the manager. Do not claim an unseen report on the final frame.
+            library.defer_unseen_crash();
+            library.tray_destination = None;
+            return;
+        }
+        // A detached editor already defers crash review. Restore the root
+        // first so its Focus command cannot cover the editor in this frame.
+        if self.destination == Some(TrayDestination::Limits) && library.has_detached_settings() {
+            self.raise_manager = false;
+            return;
+        }
+        self.deliver_destination(ctx, library);
         if std::mem::take(&mut self.raise_manager)
+            && library.tray_destination.is_none()
             && library.manager_has_destination()
             && !self.bridge.is_hidden()
-            && !self.exiting
             && !ctx.input(|i| i.viewport().close_requested())
             && let Some(tray) = &self.tray
         {
@@ -248,10 +262,17 @@ impl Session {
         !self.exiting && self.bridge.is_hidden()
     }
 
-    pub(crate) fn update(&mut self, ctx: &egui::Context, library: &mut LibraryUi) {
+    fn deliver_destination(&mut self, ctx: &egui::Context, library: &mut LibraryUi) {
         if let Some(destination) = self.destination.take() {
             library.tray_destination = Some(destination);
             ctx.request_repaint();
+        }
+    }
+
+    pub(crate) fn update(&mut self, ctx: &egui::Context, library: &mut LibraryUi) {
+        // Only the detached Settings shortcut waits for the next visible frame.
+        if !self.exiting {
+            self.deliver_destination(ctx, library);
         }
         let Some(tray) = &self.tray else { return };
         let preferences = library.windows_options();
@@ -289,6 +310,26 @@ fn set_visible(ctx: &egui::Context, visible: bool) {
 mod tests {
     use super::*;
     use crate::{Desktop, Engine, NetworkSettings, bandwidth::Bandwidth, notices::Notices};
+
+    #[test]
+    fn a_queued_destination_reaches_the_first_restored_frame_once() {
+        let ctx = egui::Context::default();
+        let mut library = LibraryUi::new();
+        for target in [TrayDestination::Limits, TrayDestination::Notifications] {
+            let mut session = Session { destination: Some(target), ..Default::default() };
+            session.begin_frame(&ctx, &mut library);
+            assert_eq!(library.tray_destination.take(), Some(target));
+            session.update(&ctx, &mut library);
+            session.begin_frame(&ctx, &mut library);
+            assert!(library.tray_destination.is_none());
+
+            // A busy editor can leave a destination pending until the user quits.
+            library.tray_destination = Some(target);
+            session.exiting = true;
+            session.begin_frame(&ctx, &mut library);
+            assert!(library.tray_destination.is_none());
+        }
+    }
 
     #[test]
     fn hidden_menu_finishes_choices_in_order_before_shutdown() -> anyhow::Result<()> {

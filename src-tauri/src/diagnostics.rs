@@ -9,6 +9,7 @@ use std::{
 const LOG: &str = "debug.log";
 const BACKUP: &str = "debug.1.log";
 const MARKER: &str = "session.active";
+const REVIEW: &str = "crash.pending";
 // Equal-size headers let a panic update an existing marker even on a full disk.
 const SESSION_OPEN: &[u8; 13] = b"session_open\n";
 const PANIC_PENDING: &[u8; 13] = b"panic_report\n";
@@ -346,6 +347,35 @@ impl Recorder {
         self.dir.remove(LOG)?;
         self.dir.file(LOG, Open::New)?;
         self.recent.fill(None);
+        self.dir.remove(REVIEW)
+    }
+
+    fn consume_review(&mut self) -> io::Result<()> {
+        let mut file = self.dir.file(REVIEW, Open::Rewrite)?;
+        let mut bytes = Vec::new();
+        let read = (&mut file).take(129).read_to_end(&mut bytes);
+        // Invalidate the checked file before unlinking it. If another handle
+        // blocks deletion, the next launch must not offer this review again.
+        file.set_len(0)?;
+        file.sync_data()?;
+        drop(file);
+        self.dir.remove(REVIEW)?;
+        read?;
+        if self.pending.is_none() {
+            self.pending = crash::deferred(&bytes, SystemTime::now());
+        }
+        Ok(())
+    }
+
+    fn defer_unseen_review(&mut self) -> io::Result<()> {
+        if let Some(report) = self.pending.take().filter(crash::Report::is_fresh) {
+            let mut file = self.dir.file(REVIEW, Open::New)?;
+            if let Err(error) = report.defer(&mut file) {
+                drop(file);
+                let _ = self.dir.remove(REVIEW);
+                return Err(error);
+            }
+        }
         Ok(())
     }
 
@@ -433,6 +463,9 @@ impl Recorder {
             let _ = recorder.dir.remove(MARKER);
             return Err(error);
         }
+        // A newer exception from session.active always takes precedence.
+        // Failure to read optional review data must not disable local logging.
+        let _ = recorder.consume_review();
         Ok((recorder, marker))
     }
 }
@@ -592,6 +625,7 @@ impl Session {
                 marker.pending && !marker.logged
             });
         let mut recorder = store.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = recorder.defer_unseen_review();
         if pending && recorder.write(Event::Panic).is_err() {
             // Preserve the marker for the next launch if the log is still busy.
             return;
@@ -888,6 +922,14 @@ mod tests {
             return;
         }
         let mut session = Session::start(Path::new(&profile)).unwrap();
+        if matches!(mode.as_str(), "tray" | "clear-tray") {
+            assert!(session.recorder.as_ref().unwrap().lock().unwrap().pending.is_some());
+            if mode == "clear-tray" {
+                clear_history().unwrap();
+            }
+            session.finish();
+            return;
+        }
         if mode == "review" {
             let report = crash::take_pending().expect("previous exception available");
             assert_eq!(report.kind(), "panic");
@@ -991,6 +1033,52 @@ mod tests {
         );
         assert!(!log.contains(&profile.path().display().to_string()));
         assert!(!dir.join(MARKER).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn tray_only_exits_preserve_one_unseen_review_until_display_or_erasure() -> io::Result<()> {
+        for erase in [false, true] {
+            let profile = tempfile::tempdir()?;
+            let dir = profile.path().join("diagnostics");
+            assert!(!test_process(profile.path(), "")?.success());
+            assert!(test_process(profile.path(), "tray")?.success());
+            let first = fs::read(dir.join(REVIEW))?;
+            assert!(!String::from_utf8_lossy(&first).contains("private-panic-payload"));
+            assert!(test_process(profile.path(), "tray")?.success());
+            assert_eq!(first, fs::read(dir.join(REVIEW))?);
+            let next = if erase { "clear-tray" } else { "review" };
+            assert!(test_process(profile.path(), next)?.success());
+            assert!(!dir.join(REVIEW).exists());
+            assert!(test_process(profile.path(), "dismissed")?.success());
+            assert!(!dir.join(REVIEW).exists());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn newer_exception_supersedes_a_deferred_review_and_failed_review_io_keeps_logging() -> io::Result<()> {
+        let profile = tempfile::tempdir()?;
+        let (mut recorder, mut marker) = Recorder::begin(profile.path())?;
+        let dir = profile.path().join("diagnostics");
+        recorder.pending = Some(crash::fixture());
+        recorder.defer_unseen_review()?;
+        crash::arm(&mut marker)?;
+        marker.write_all(b"native_exception\n")?;
+        marker.sync_data()?;
+        drop((recorder, marker));
+        let (recorder, marker) = Recorder::begin(profile.path())?;
+        assert_eq!(recorder.pending.as_ref().unwrap().kind(), "native_exception");
+        assert!(!dir.join(REVIEW).exists());
+        drop((recorder, marker));
+
+        fs::create_dir(dir.join(REVIEW))?;
+        let (mut recorder, _marker) = Recorder::begin(profile.path())?;
+        assert!(recorder.pending.is_none());
+        recorder.pending = Some(crash::fixture());
+        assert!(recorder.defer_unseen_review().is_err());
+        recorder.write(Event::Finished)?;
+        assert!(fs::read_to_string(dir.join(LOG))?.ends_with(" session_finished\n"));
         Ok(())
     }
 

@@ -6,15 +6,22 @@ const SWITCH_WIDTH: f32 = 37.;
 const SWITCH_HEIGHT: f32 = 20.;
 pub(super) const ROW_VERTICAL_INSET: f32 = 10.;
 pub(super) const ROW_INSET: i8 = 16;
-pub(super) const PAGE_INSET: i8 = 12;
+const SURFACE_GAP: i8 = 8;
 
-pub(super) fn inset_page(ui: &mut Ui, width: f32, inset: i8, draw: impl FnOnce(&mut Ui)) {
-    egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(inset, 0))
-        .show(ui, |ui| {
-            ui.set_width((width - 2. * f32::from(inset)).max(1.));
-            draw(ui);
-        });
+// The visible highlight, focus ring and hit target share the same edges.
+// Leave half the text inset clear on either side, even for search results.
+pub(super) fn interaction_bounds(slot: Rect) -> Rect {
+    let gap = f32::from(SURFACE_GAP).min((slot.width() - 1.).max(0.) * 0.5);
+    slot.shrink2(vec2(gap, 0.))
+}
+
+// Headings, rules and fields share the same text column as interactive rows.
+pub(super) fn content<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    inset_controls(ui, 0, draw)
+}
+
+pub(super) fn divider(ui: &mut Ui) {
+    content(ui, |ui| ui.separator());
 }
 
 pub(super) fn row_details(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
@@ -70,10 +77,11 @@ fn row_surface(ui: &mut Ui, content_height: f32) -> Rect {
 fn interactive_row(ui: &mut Ui, label: &str, slot: Rect, surface: Rect) -> egui::Response {
     // A profile or help line above a setting can appear during activation.
     // Its position in the widget list must not determine keyboard focus.
-    let response = ui.interact(slot, ui.make_persistent_id(("settings-row", label)), Sense::click());
+    let response = ui.interact(interaction_bounds(slot), ui.make_persistent_id(("settings-row", label)), Sense::click());
+    let surface = interaction_bounds(surface);
     let colors = Palette::of(ui);
     if response.hovered() {
-        ui.painter().rect_filled(surface, 4., colors.toolbar);
+        ui.painter().rect_filled(surface, 4., colors.hover);
     }
     if response.has_focus() {
         ui.painter().rect_stroke(surface, 4., Stroke::new(1., colors.oxide), egui::StrokeKind::Inside);
@@ -95,10 +103,11 @@ fn preference_row(
         // Show the heading only when its first command fits below it. The
         // command remains accessible when the heading scrolls out of view.
         let title = egui::WidgetText::from(egui::RichText::new(heading).strong())
-            .into_galley(ui, Some(egui::TextWrapMode::Wrap), ui.available_width(), egui::TextStyle::Body);
+            .into_galley(ui, Some(egui::TextWrapMode::Wrap),
+                (ui.available_width() - 2. * inset).max(1.), egui::TextStyle::Body);
         let group = title.size().y + ui.spacing().item_spacing.y + height + ROW_VERTICAL_INSET;
         let bounds = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), group));
-        visibility::whole_row(ui, bounds, |ui| ui.label(title));
+        visibility::whole_row(ui, bounds, |ui| content(ui, |ui| ui.label(title)));
     }
     let slot = row_surface(ui, height);
     let surface = visibility::padded_surface(slot, ui.clip_rect(), ROW_VERTICAL_INSET);
@@ -132,19 +141,21 @@ pub(super) fn schedule_switch(
     let text = RowText::new(ui, label, Some(hint), width);
     let heading_height = text.title.size().y;
     let heading_offset = ((SWITCH_HEIGHT - heading_height) * 0.5).max(0.);
-    let surface = row_surface(ui, heading_offset + text.height());
-    let response = interactive_row(ui, label, surface, surface);
-    let top = surface.left_top() + vec2(inset, ROW_VERTICAL_INSET);
-    let heading_y = top.y + heading_offset + heading_height * 0.5;
-    text.paint(ui, top + vec2(0., heading_offset));
-    let centre = pos2(surface.right() - inset - SWITCH_WIDTH * 0.5, heading_y);
-    finish_switch(ui, enabled, label, Some(description), response, centre)
+    let height = heading_offset + text.height();
+    let slot = row_surface(ui, height);
+    let surface = visibility::padded_surface(slot, ui.clip_rect(), ROW_VERTICAL_INSET);
+    visibility::whole_row(ui, surface, |ui| {
+        let response = interactive_row(ui, label, slot, surface);
+        let top = pos2(surface.left() + inset, surface.center().y - height * 0.5 + heading_offset);
+        text.paint(ui, top);
+        let centre = pos2(surface.right() - inset - SWITCH_WIDTH * 0.5, top.y + heading_height * 0.5);
+        finish_switch(ui, enabled, label, Some(description), response, centre)
+    })
 }
 
 pub(super) fn saved_schedule(ui: &mut Ui, hours: &str, limits: &str) {
     let inset = f32::from(ROW_INSET);
-    let indent = 12.;
-    let width = (ui.available_width() - 2. * inset - indent).max(1.);
+    let width = (ui.available_width() - 2. * inset).max(1.);
     let colors = Palette::of(ui);
     let mut font = egui::TextStyle::Body.resolve(ui.style());
     font.size = (font.size - 1.).max(12.);
@@ -171,13 +182,9 @@ pub(super) fn saved_schedule(ui: &mut Ui, hours: &str, limits: &str) {
     let content_height = y - CAPTION_GAP;
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), content_height));
     let top = rect.left_top() + vec2(inset, 0.);
-    let rule_x = top.x + 0.5;
-    let rule_top = top.y + top_gap + 1.;
-    ui.painter().line_segment([pos2(rule_x, rule_top), pos2(rule_x, top.y + content_height - 1.)],
-        Stroke::new(1., colors.line));
     for (key_y, key, value_y, value) in lines {
-        ui.painter().galley(top + vec2(indent, key_y), key, colors.secondary);
-        ui.painter().galley(top + vec2(indent + value_x, value_y), value, colors.ink);
+        ui.painter().galley(top + vec2(0., key_y), key, colors.secondary);
+        ui.painter().galley(top + vec2(value_x, value_y), value, colors.ink);
     }
 }
 
@@ -301,6 +308,86 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sidebar_to_text_distance_includes_the_row_padding() {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for width in [702., 1120.] {
+                let ctx = egui::Context::default();
+                let mut input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 720.))),
+                    ..Default::default()
+                };
+                input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                let mut sidebar_fill = egui::Color32::TRANSPARENT;
+                let mut target = Rect::NOTHING;
+                let output = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.set_width((width - 56.).min(766.));
+                        sidebar_fill = Palette::of(ui).toolbar;
+                        Navigation::default().body(ui, |ui, _, _| {
+                            target = switch(ui, &mut true, "Show notifications").rect;
+                        });
+                    });
+                });
+                let right = output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(r) if r.fill == sidebar_fill && r.rect.height() > 200. => Some(r.rect.right()),
+                    _ => None,
+                }).expect("visible sidebar");
+                let left = output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == "Show notifications" => Some(t.pos.x),
+                    _ => None,
+                }).expect("visible setting");
+                assert!(((target.left() - right - 8.) * scale).abs() <= 1.01,
+                    "width {width} at {scale}x: sidebar ends at {right}, target starts at {}", target.left());
+                assert!(((left - target.left() - 8.) * scale).abs() <= 1.01);
+                assert!(((left - right - 16.) * scale).abs() <= 1.01,
+                    "width {width} at {scale}x: sidebar ends at {right}, label starts at {left}");
+            }
+        }
+    }
+
+    #[test]
+    fn section_headings_and_settings_use_one_text_column_at_each_scale() {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for sidebar in [false, true] {
+                for &section in Section::ALL.iter() {
+                    let ctx = egui::Context::default();
+                    let mut nav = Navigation { section, ..Default::default() };
+                    let mut input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(680., 540.))),
+                        ..Default::default()
+                    };
+                    input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                    let mut edge = 0.;
+                    let output = ctx.run(input, |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            ui.set_width(if sidebar { 560. } else { 416. });
+                            edge = ui.next_widget_position().x + f32::from(ROW_INSET);
+                            nav.page(ui, 480., sidebar, &mut |ui, _, _| {
+                                content(ui, |ui| ui.strong("Folder"));
+                                divider(ui);
+                                switch_with_hint(ui, &mut true, "Notifications", Some("Show the name"));
+                                control_row(ui, "Language", 148., |ui, _| ui.button("English"));
+                                preference_row(ui, Some("System settings"), "Startup apps", Some("Check access"),
+                                    |_, response, _| response);
+                            });
+                        });
+                    });
+                    let labels = ["Folder", "Notifications", "Show the name", "Language", "System settings",
+                                  "Startup apps", "Check access"];
+                    for label in labels.into_iter().chain(sidebar.then(|| section.label())) {
+                        let x = output.shapes.iter().find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos.x),
+                            _ => None,
+                        }).unwrap_or_else(|| panic!("missing {label}"));
+                        assert!(((x - edge) * scale).abs() <= 1.01,
+                            "{label} on {} at {scale}x: x={x}, expected {edge}", section.label());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn tab_reveals_the_whole_switch_and_its_help_after_a_clipped_edge() {
         let ctx = egui::Context::default();
         let mut previous = egui::Id::NULL;
@@ -366,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn schedule_preview_indents_keys_and_keeps_long_values_with_their_key() {
+    fn schedule_preview_aligns_keys_with_the_title_and_keeps_long_values_with_their_key() {
         let title = "Programar el perfil alternativo";
         let hint = "Al activarlo, los límites cambian según el horario.";
         let timing = "Lun, Mié, Vie · 22:15–06:30 (+1)";
@@ -394,16 +481,16 @@ mod tests {
             let limits_key = painted(tr("Límites"));
             let hours = painted(timing);
             let limits = painted(&rates);
-            assert!((heading.left() - row.left() - f32::from(ROW_INSET)).abs() <= 1.);
+            assert!((heading.left() - row.left() - f32::from(ROW_INSET - SURFACE_GAP)).abs() <= 1.);
             assert_eq!(heading.left(), note.left());
             assert!((note.top() - heading.bottom() - CAPTION_GAP).abs() <= 1.);
             assert!(note.bottom() <= row.bottom() - ROW_VERTICAL_INSET + 1.);
-            assert!(note.right() <= row.right() - f32::from(ROW_INSET) - SWITCH_WIDTH - COLUMN_GAP + 1.);
-            assert!((hours_key.left() - heading.left() - 12.).abs() <= 1.);
+            assert!(note.right() <= row.right() - f32::from(ROW_INSET - SURFACE_GAP) - SWITCH_WIDTH - COLUMN_GAP + 1.);
+            assert_eq!(hours_key.left(), heading.left());
             assert_eq!(hours_key.left(), limits_key.left());
             assert_eq!(hours.left(), limits.left());
             assert!(hours.bottom() <= limits_key.top());
-            assert!(limits.right() <= row.right() - f32::from(ROW_INSET) + 1.);
+            assert!(limits.right() <= row.right() - f32::from(ROW_INSET - SURFACE_GAP) + 1.);
             assert!((hours_key.top() - row.bottom() - 6.).abs() <= 1.);
             assert!(heading.bottom() <= row.bottom() - ROW_VERTICAL_INSET + 1.);
             assert!(!row.contains(hours.center()) && !row.contains(limits.center()));

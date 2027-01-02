@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import threading
@@ -135,6 +136,10 @@ def start_test_notification_area(on_copy=None, *, icon_center=None):
     return copies
 
 
+# The same fixtures also run against installers with the original unversioned caption.
+MANAGER_TITLE = re.compile(r"RustTorrent · v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?")
+
+
 def windows(pid, *, title=None, class_name=None):
     found = []
 
@@ -147,7 +152,8 @@ def windows(pid, *, title=None, class_name=None):
             user.GetClassNameW(hwnd, value, len(value))
             if class_name is None or value.value == class_name:
                 user.GetWindowTextW(hwnd, value, len(value))
-                if title is None or value.value == title:
+                if (title is None or value.value == title
+                        or (title == "RustTorrent" and MANAGER_TITLE.fullmatch(value.value))):
                     found.append(hwnd)
         return True
 
@@ -447,7 +453,205 @@ def check_activity(pid, manager, activity):
             recreate(expected)
 
 
-def verify(app, work, language, capture_directory, with_activity=False, scheduled_normal=False):
+CRASH_REVIEW_PROBE = r"""
+param([int]$ProcessId, [long]$Manager,
+      [ValidateSet('limits-quit','limits-review','keep-logs','clear-logs','review','reopened','after-clear')][string]$Stage)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'smoke_windows_ui.ps1')
+$app = Get-Process -Id $ProcessId
+$windowHandle = [SmokeWindow]::Find($app.Id)
+if ($windowHandle.ToInt64() -ne $Manager) { throw 'Unexpected manager for crash review' }
+$labels = Get-Content -LiteralPath 'review.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+function Save-Frame([string]$Name = $Stage) {
+    if (-not $labels.capture) { return }
+    $frame = Get-WindowBitmap -IncludeCaption
+    try { $frame.Save((Join-Path $labels.capture "$Name.png"), [Drawing.Imaging.ImageFormat]::Png) }
+    finally { $frame.Dispose() }
+}
+function Assert-NoReview {
+    foreach ($label in @($labels.heading, $labels.send, $labels.sending, $labels.sent, $labels.retry)) {
+        if (Named $label) { throw "Unexpected crash review or delivery state during $Stage" }
+    }
+}
+if ($Stage -in 'limits-quit','limits-review','keep-logs','clear-logs') {
+    $null = Wait-Until 'speed limits opened directly from the tray' {
+        (Named $labels.detach -Actionable).Current.IsEnabled -and
+            (Named $labels.download -Actionable) -and (Named $labels.upload -Actionable) -and
+            (Named $labels.cancel -Actionable).Current.IsEnabled
+    } 20
+    Start-Sleep -Milliseconds 350
+    Assert-NoReview
+    Save-Frame "$Stage-settings"
+    if ($Stage -eq 'limits-quit') { exit 0 }
+    if ($Stage -in 'keep-logs','clear-logs') {
+        if ($Stage -eq 'clear-logs') {
+            Invoke-Button $labels.detach
+            $windowHandle = Wait-Until 'separate Settings editor' {
+                $h = [SmokeWindow]::FindTitle($app.Id, ($labels.settings + ' · RustTorrent'))
+                if ($h -ne [IntPtr]::Zero) { $h }
+            }
+            $null = Wait-Until 'detached Diagnostics tab' { Named $labels.diagnostics -Actionable }
+        }
+        Invoke-Button $labels.diagnostics
+        $null = Wait-Until 'private diagnostics in the temporary profile' {
+            (Named 'debug.log') -and (Named $labels.clear -Actionable).Current.IsEnabled
+        }
+        Assert-NoReview
+        Invoke-Button $labels.clear
+        $null = Wait-Until 'confirmation before clearing test history' {
+            (Named $labels.warning) -and (Named $labels.keep -Actionable).Current.IsEnabled -and
+                (Named $labels.confirm -Actionable).Current.IsEnabled
+        }
+        Assert-NoReview
+        Start-Sleep -Milliseconds 300
+        Save-Frame "$Stage-confirmation"
+        if ($Stage -eq 'keep-logs') {
+            Invoke-Button $labels.keep
+            $null = Wait-Until 'history retained' {
+                (Named $labels.clear -Actionable).Current.IsEnabled -and
+                    -not (Named $labels.cleared) -and -not (Named $labels.warning)
+            }
+            Assert-NoReview
+            exit 0
+        }
+        Invoke-Button $labels.confirm
+        $null = Wait-Until 'confirmed erasure of test history' { Named $labels.cleared }
+        Assert-NoReview
+        Save-Frame 'history-cleared'
+    }
+    [TrackerText]::Press($windowHandle, 27)
+    $windowHandle = [IntPtr]$Manager
+}
+if ($Stage -in 'review','limits-review') {
+    $null = Wait-Until 'unseen crash after restoring from the tray' {
+        (Named $labels.heading) -and (Named '0.212.0') -and (Named '5badce005badce00') -and
+            (Named $labels.cancel -Actionable) -and (Named $labels.send -Actionable)
+    } 20
+    Start-Sleep -Milliseconds 350
+    Save-Frame
+    # Never invoke a report action. Escape is the only input to this prompt.
+    [TrackerText]::Press($windowHandle, 27)
+}
+$null = Wait-Until 'active library with no pending report' {
+    (Named $labels.settings -Actionable).Current.IsEnabled -and
+        (Named $labels.open -Actionable).Current.IsEnabled -and
+        -not (Named $labels.heading) -and -not (Named $labels.send -Actionable)
+} 20
+Start-Sleep -Milliseconds 350
+Assert-NoReview
+if ($Stage -in 'reopened','after-clear') { Save-Frame }
+"""
+
+
+def check_pending_crash(app, work, translate, copies, tray, capture):
+    profile = work / "profile"
+    marker = profile / "diagnostics/session.active"
+    pending = marker.with_name("crash.pending")
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("RUSTTORRENT_")}
+    env.update(RUSTTORRENT_DATA_DIR=str(profile), RUSTTORRENT_QA="1", RUSTTORRENT_DISABLE_USAGE="1")
+    (profile / "usage-consent.json").write_text("null", encoding="ascii")
+    if capture:
+        capture.mkdir(parents=True, exist_ok=True)
+    names = dict(heading=translate("RustTorrent se cerró de forma inesperada"), cancel=translate("Cancelar"),
+                 send=translate("Enviar informe"), sending=translate("Enviando el informe…"),
+                 sent=translate("Informe enviado"), retry=translate("Reintentar envío"),
+                 detach=translate("Separar diálogo en una ventana"), download=translate("Bajada"),
+                 upload=translate("Subida"), diagnostics=translate("Diagnóstico"), clear=translate("Borrar registros…"),
+                 keep=translate("Conservar registros"), confirm=translate("Borrar registros"),
+                 warning=translate("Se vaciará debug.log y se borrarán su copia anterior y cualquier informe de fallo pendiente de revisión. Los fallos futuros seguirán registrándose."),
+                 cleared=translate("Historial borrado."),
+                 settings=translate("Ajustes"), open=translate("Abrir torrent"), capture=str(capture) if capture else None)
+    (work / "review.json").write_text(json.dumps(names), encoding="utf-8")
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    worker = work / "inspect-review.ps1"
+    worker.write_text(CRASH_REVIEW_PROBE, encoding="utf-8-sig")
+    helper = Path(__file__).with_name("smoke_windows_ui.ps1")
+    (work / helper.name).write_text(helper.read_text(encoding="utf-8-sig"), encoding="utf-8-sig")
+
+    def session(stage):
+        copies.clear()
+        with subprocess.Popen([str(app), "--startup-tray"], cwd=app.parent, env=env,
+                              creationflags=subprocess.CREATE_NO_WINDOW) as process:
+            try:
+                pid = process.pid
+                manager = wait_for(lambda: next(iter(windows(pid, title="RustTorrent")), None),
+                                   f"{stage}: manager did not start", 25)
+                if not copies.wait(timeout=8):
+                    raise RuntimeError(f"{stage}: tray icon was not registered")
+
+                def menu():
+                    return open_menu(pid, manager, translate("Salir"), translate("Perfil de velocidad"), tray)
+
+                popup, handle = menu()
+                if user.IsWindowVisible(manager) or not marker.is_file() or pending.exists():
+                    raise AssertionError(f"{stage}: expected a hidden manager with a fresh private session")
+                limits = stage in ("limits-quit", "limits-review", "keep-logs", "clear-logs")
+                if limits or stage in ("review", "reopened", "after-clear"):
+                    if stage == "clear-logs":
+                        # The test may clear only its own disposable log after a known second incident.
+                        log = marker.with_name("debug.log")
+                        if (not work.is_absolute() or not work.name.startswith("rusttorrent-tray-menu-")
+                                or log.resolve() != work.resolve() / "profile/diagnostics/debug.log"
+                                or not log.is_file() or log.read_bytes().count(b" previous_rust_panic\n") != 2):
+                            raise AssertionError("Missing private crash history for erasure test")
+                    command = (limits_item(handle, translate("Configurar límites…"), translate("Perfil de velocidad"))
+                               if limits else labels(handle).index(translate("Mostrar RustTorrent")))
+                    activate(pid, popup, command)
+                    wait_for(lambda: not windows(pid, class_name="#32768") and user.IsWindowVisible(manager),
+                             f"{stage}: could not reveal the library")
+                    result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                                             "RemoteSigned", "-File", str(worker), str(pid), str(manager), stage],
+                                            cwd=work, timeout=85, creationflags=subprocess.CREATE_NO_WINDOW,
+                                            capture_output=True)
+                    if result.returncode:
+                        raise RuntimeError(f"{stage}: {result.stderr.decode('utf-8', errors='replace')}")
+                    if stage == "clear-logs" and b" previous_rust_panic\n" in log.read_bytes():
+                        raise AssertionError("The private incident history was not cleared")
+                    popup, handle = menu()
+                activate(pid, popup, labels(handle).index(translate("Salir")))
+                if process.wait(timeout=15) != 0 or marker.exists():
+                    raise RuntimeError(f"{stage}: Quit did not end the diagnostic session cleanly")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+    def inject(site):
+        # Backdate a synthetic incident so a rewritten timestamp cannot look valid.
+        recorded = time.time_ns() - 86_400_000_000_000
+        started = recorded // 1_000_000_000 - 94
+        with marker.open("xb") as stream:
+            stream.write(f"panic_report\nrt1 0.212.0 {started}\nengine {site}\n".encode("ascii"))
+        os.utime(marker, ns=(recorded, recorded))
+        return marker.stat().st_mtime_ns
+
+    session("prepare")  # Let the application create the protected directory.
+    stamp = inject("5badce005badce00")
+    expected = f"review1 {stamp} 0.212.0 panic engine 5badce005badce00 1m_to_10m\n".encode("ascii")
+    for stage in ("first-quit", "second-quit", "limits-quit", "keep-logs"):
+        session(stage)
+        if not pending.is_file():
+            log = marker.with_name("debug.log")
+            codes = log.read_bytes().splitlines() if log.is_file() else []
+            previous = sum(line.endswith(b" previous_rust_panic") for line in codes)
+            raise AssertionError(f"{stage}: no deferred review after Quit, recorded {previous} previous panic(s)")
+        data = pending.read_bytes()
+        if data != expected:
+            stamp_match = re.fullmatch(rb"review1 (\d+) 0\.212\.0 panic engine 5badce005badce00 1m_to_10m\n", data)
+            if stamp_match:
+                raise AssertionError(f"{stage}: incident timestamp changed by {int(stamp_match[1]) - stamp} ns")
+            raise AssertionError(f"{stage}: unexpected deferred fields or extra identifiers ({len(data)} bytes)")
+    for stage in ("limits-review", "reopened", "clear-logs", "after-clear", "review"):
+        if stage == "clear-logs":
+            inject("5badce005badce01")
+        elif stage == "review":
+            # A new incident after erasure must remain eligible for review.
+            inject("5badce005badce00")
+        session(stage)
+        if pending.exists():
+            raise AssertionError(f"{stage}: dismissed report returned after Quit")
+
+
+def verify(app, work, language, capture_directory, with_activity=False, scheduled_normal=False, pending_crash=False):
     check_desktop()
     if not user.SetThreadDpiAwarenessContext(-4):  # Match RustTorrent's per-monitor physical pixels.
         raise ctypes.WinError(ctypes.get_last_error())
@@ -483,6 +687,10 @@ def verify(app, work, language, capture_directory, with_activity=False, schedule
     for name, value in [("language", language), ("native-updates", {"check": False, "install": False}),
                         ("library-view", {"close_to_tray": True, "desktop_notifications": False})]:
         (profile / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+
+    if pending_crash:
+        capture = capture_directory / f"{language}-pending-crash" if capture_directory else None
+        return check_pending_crash(app, work, translate, copies, tray, capture)
 
     env = {**os.environ, "RUSTTORRENT_DATA_DIR": str(profile)}
     with subprocess.Popen([str(app), "--startup-tray"], cwd=app.parent, env=env,
@@ -640,12 +848,17 @@ if __name__ == "__main__":
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--language", choices=("es", "en", "fr"), default="es")
     parser.add_argument("--activity", action="store_true", help="Check private transfer counts and live shell tooltips.")
+    parser.add_argument("--pending-crash", action="store_true",
+                        help="Preserve one unseen synthetic review through two tray exits and dismiss with Escape.")
     parser.add_argument("--scheduled-normal", action="store_true", help="Run outside the scheduled Alternative period.")
     parser.add_argument("--capture-directory", type=Path, help="Capture the native parent and profile menus.")
     args = parser.parse_args()
+    if args.pending_crash and (args.activity or args.scheduled_normal):
+        parser.error("--pending-crash runs independently of activity and schedule checks")
     if args.worker:
         try:
-            verify(args.app, args.worker, args.language, args.capture_directory, args.activity, args.scheduled_normal)
+            verify(args.app, args.worker, args.language, args.capture_directory, args.activity, args.scheduled_normal,
+                   args.pending_crash)
         except Exception:
             (args.worker / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
             raise
@@ -654,12 +867,18 @@ if __name__ == "__main__":
             options = ["--language", args.language]
             if args.activity:
                 options.append("--activity")
+            if args.pending_crash:
+                options.append("--pending-crash")
             if args.scheduled_normal:
                 options.append("--scheduled-normal")
             if args.capture_directory:
                 options.extend(["--capture-directory", str(args.capture_directory.resolve())])
             run_desktop(args.app.resolve(), Path(directory), Path(__file__), options=options,
-                        timeout=260 if args.activity else 180)
+                        timeout=360 if args.pending_crash else 260 if args.activity else 180)
+        if args.pending_crash:
+            print("Verified two tray-only exits, a third exit from Settings, Escape after closing speed limits, "
+                  "private history erasure, a clean restart and review of a subsequent incident.")
+            raise SystemExit(0)
         if args.activity:
             print("Verified private tray activity, rejected tooltip recovery, taskbar restoration and pause/resume.")
         print("Verified native tray and profile menu bounds, keyboard and pointer placement, all three temporary "

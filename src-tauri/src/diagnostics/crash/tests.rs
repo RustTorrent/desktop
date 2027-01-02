@@ -41,6 +41,39 @@ fn only_bounded_current_markers_with_an_explicit_exception_are_eligible() {
 }
 
 #[test]
+fn deferred_review_expires_at_the_original_deadline_and_accepts_only_known_fields() {
+    let stamp = 1_999_999_999_000_000_100;
+    let recorded = UNIX_EPOCH + Duration::from_nanos(stamp);
+    let marker = format!("review1 {stamp} 0.208.1 panic player 123456789abcdef0 under_1m\n");
+    let recovered = deferred(marker.as_bytes(), recorded + MAX_AGE).unwrap();
+    assert_eq!(recovered.recorded, recorded);
+    assert_eq!(recovered.version(), "0.208.1");
+    assert_eq!(recovered.kind(), "panic");
+    assert_eq!(recovered.component(), "player");
+    assert_eq!(recovered.site(), "123456789abcdef0");
+    assert_eq!(recovered.uptime(), "under_1m");
+    let tick = Duration::from_micros(1);
+    assert!(deferred(marker.as_bytes(), recorded + MAX_AGE + tick).is_none());
+    assert!(deferred(marker.as_bytes(), recorded - tick).is_none());
+    for bad in [
+        marker.replace("review1", "review2"),
+        marker.replace(&stamp.to_string(), "invalid"),
+        marker.replace("0.208.1", "0.208.1-local"),
+        marker.replace("panic", "native_exception"),
+        marker.replace("panic", "other"),
+        marker.replace("player", "private.mkv"),
+        marker.replace("123456789abcdef0", "private.mkv"),
+        marker.replace("under_1m", "unknown"),
+        marker.replace('\n', " extra\n"),
+        marker.trim_end().to_owned(),
+        marker.repeat(2),
+    ] {
+        assert!(deferred(bad.as_bytes(), recorded).is_none());
+    }
+    assert!(deferred(&[0; 129], recorded).is_none());
+}
+
+#[test]
 fn grouping_is_stable_across_public_build_paths_and_never_includes_a_filenames_prefix() {
     let first = site("src-tauri/src/engine/queue.rs", 12, 34).unwrap();
     assert_eq!(first.0, "engine");

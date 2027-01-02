@@ -110,7 +110,7 @@ pub(in crate::library_ui::dialogs) fn transfer(
     {
         return None;
     }
-    rows::inset_controls(ui, 0, |ui| ui.separator());
+    rows::divider(ui);
     rows::inset_controls(ui, 10, |ui| {
         ui.spacing_mut().button_padding.x = TEXT_BUTTON_INSET;
         if let Some((written, total)) = preparation.progress() {
@@ -216,7 +216,7 @@ pub(in crate::library_ui::dialogs) fn status(
     // The transfer row owns the signed offer, its progress and the retry message.
     let signed = report.and_then(|r| r.signed.as_ref()).filter(|s| !matches!(s, Ok(Some(_))));
     if catalogue.is_none() && saved.is_none() && signed.is_none() { return None; }
-    rows::inset_controls(ui, 0, |ui| ui.separator());
+    rows::divider(ui);
     rows::inset_controls(ui, 4, |ui| {
         let mut open_release = None;
         if let Some(Err(error)) = catalogue {
@@ -386,7 +386,7 @@ mod tests {
                 let bounds = |text: &str| tree.nodes.iter()
                     .find(|(_, n)| n.value() == Some(text) || n.label() == Some(text))
                     .unwrap_or_else(|| panic!("missing {text} at {width}")).1.bounds().unwrap();
-                let left = bounds(label).x0 + f64::from(rows::ROW_INSET);
+                let left = bounds(label).x0 + 8.;
                 let header = tf("Notas guardadas de la versión {0}", &[&saved.version]);
                 let running = format!("RustTorrent {}", env!("CARGO_PKG_VERSION"));
                 for text in [tr("Versión instalada"), running.as_str(), header.as_str()] {

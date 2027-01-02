@@ -33,24 +33,24 @@ pub(in crate::library_ui::dialogs) fn library_page(
     view: &mut ViewPrefs,
     target: Option<&str>,
 ) {
-    let heading = ui.strong(tr("Densidad de filas"));
-    ui.horizontal_wrapped(|ui| {
-        let width = ((ui.available_width() - ui.spacing().item_spacing.x) * 0.5).clamp(90., 130.);
-        for (compact, label) in [(false, tr("Cómoda")), (true, tr("Compacta"))] {
-            let selected = view.compact == compact;
-            let radio = ui.add_sized(
-                [width, CONTROL_HEIGHT],
-                egui::RadioButton::new(selected, label),
-            );
-            let radio = radio.labelled_by(heading.id);
-            focus_match(&radio, target == Some("Densidad de filas") && selected);
-            if radio.clicked() {
-                view.compact = compact;
+    rows::content(ui, |ui| {
+        let heading = ui.strong(tr("Densidad de filas"));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().interact_size.y = CONTROL_HEIGHT;
+            ui.spacing_mut().item_spacing.x = 20.;
+            for (compact, label) in [(false, tr("Cómoda")), (true, tr("Compacta"))] {
+                let selected = view.compact == compact;
+                let radio = ui.add(egui::RadioButton::new(selected, label));
+                let radio = radio.labelled_by(heading.id);
+                focus_match(&radio, target == Some("Densidad de filas") && selected);
+                if radio.clicked() {
+                    view.compact = compact;
+                }
             }
-        }
+        });
     });
     ui.add_space(8.);
-    ui.separator();
+    rows::divider(ui);
     ui.add_space(5.);
     let columns = switch(ui, &mut view.peer_columns, tr("Mostrar seeders y leechers"));
     focus_match(&columns, target == Some("Mostrar seeders y leechers"));

@@ -95,7 +95,7 @@ pub(crate) struct Report {
 pub(crate) fn take_pending() -> Option<Report> {
     let store = ACTIVE.lock().ok()?.upgrade()?;
     let mut recorder = store.lock().ok()?;
-    recorder.pending.take().filter(|r| fresh(r.recorded, SystemTime::now()))
+    recorder.pending.take().filter(Report::is_fresh)
 }
 
 fn platform() -> Option<&'static str> {
@@ -147,22 +147,54 @@ pub(super) fn recover(bytes: &[u8], recorded: SystemTime, now: SystemTime) -> Op
     let text = std::str::from_utf8(rest).ok()?.strip_prefix("rt1 ")?;
     let (header, event) = text.split_once('\n')?;
     let (version, start) = header.split_once(' ')?;
-    if !version_ok(version) || start.is_empty() || !start.bytes().all(|b| b.is_ascii_digit()) {
+    if start.is_empty() || !start.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let elapsed = recorded.duration_since(UNIX_EPOCH).ok()?.as_secs().checked_sub(start.parse().ok()?)?;
     let (kind, component, site) = if panic {
         let detail = event.strip_suffix("native_exception\n").unwrap_or(event).strip_suffix('\n')?;
         let (area, code) = detail.split_once(' ')?;
-        if code != "unknown" && (code.len() != 16 || !code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) {
-            return None;
-        }
-        ("panic", category(area)?, code)
+        ("panic", area, code)
     } else if event == "native_exception\n" {
         ("native_exception", "unknown", "unknown")
     } else {
         return None;
     };
+    validated(version, kind, component, site, duration_bucket(elapsed), recorded)
+}
+
+/// Consume a local review that never reached the screen. The file's own
+/// modification time is irrelevant, even across many tray-only sessions.
+pub(super) fn deferred(bytes: &[u8], now: SystemTime) -> Option<Report> {
+    if bytes.len() > 128 {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?.strip_suffix('\n')?;
+    let mut fields = text.strip_prefix("review1 ")?.split(' ');
+    let stamp = fields.next()?;
+    if !stamp.bytes().all(|b| b.is_ascii_digit()) { return None; }
+    let recorded = UNIX_EPOCH.checked_add(Duration::from_nanos(stamp.parse().ok()?))?;
+    if !fresh(recorded, now) { return None; }
+    let report = validated(
+        fields.next()?, fields.next()?, fields.next()?, fields.next()?, fields.next()?, recorded,
+    )?;
+    fields.next().is_none().then_some(report)
+}
+
+fn validated(
+    version: &str, kind: &str, component: &str, site: &str, uptime: &str, recorded: SystemTime,
+) -> Option<Report> {
+    if !version_ok(version) || (site != "unknown"
+        && (site.len() != 16 || !site.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))))
+    {
+        return None;
+    }
+    let kind = match kind {
+        "panic" => "panic",
+        "native_exception" if component == "unknown" && site == "unknown" => "native_exception",
+        _ => return None,
+    };
+    let uptime = ["under_1m", "1m_to_10m", "10m_to_1h", "over_1h"].into_iter().find(|s| *s == uptime)?;
     Some(Report {
         payload: Payload {
             schema: 1,
@@ -170,8 +202,8 @@ pub(super) fn recover(bytes: &[u8], recorded: SystemTime, now: SystemTime) -> Op
             version: version.to_owned(),
             platform: platform()?,
             kind,
-            component,
-            uptime: duration_bucket(elapsed),
+            component: category(component)?,
+            uptime,
             site: site.to_owned(),
         },
         recorded,
@@ -180,6 +212,17 @@ pub(super) fn recover(bytes: &[u8], recorded: SystemTime, now: SystemTime) -> Op
 }
 
 impl Report {
+    pub(crate) fn is_fresh(&self) -> bool { fresh(self.recorded, SystemTime::now()) }
+
+    /// Persist only validated fields of an unseen review. No report reference,
+    /// network state, session start time, or original marker bytes are stored.
+    pub(super) fn defer(&self, file: &mut File) -> io::Result<()> {
+        let stamp = self.recorded.duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_nanos();
+        writeln!(file, "review1 {stamp} {} {} {} {} {}",
+            self.version(), self.kind(), self.component(), self.site(), self.uptime())?;
+        file.sync_data()
+    }
+
     pub(crate) fn reference(&self) -> &str { &self.payload.reference }
     pub(crate) fn version(&self) -> &str { &self.payload.version }
     pub(crate) fn platform(&self) -> &str { self.payload.platform }
@@ -206,7 +249,7 @@ impl Report {
     }
 
     async fn submit_once<F: Future<Output = Result<(), ()>>>(&self, transmit: impl FnOnce() -> F) -> Result<(), ()> {
-        if !fresh(self.recorded, SystemTime::now()) { return Err(()); }
+        if !self.is_fresh() { return Err(()); }
         match self.state.compare_exchange(READY, SENDING, Ordering::AcqRel, Ordering::Acquire) {
             Ok(_) => {}
             Err(SENT) => return Ok(()),

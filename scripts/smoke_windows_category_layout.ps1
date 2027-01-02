@@ -7,8 +7,9 @@ $measurements = @{}
 $app = $null
 $exitCode = 1
 
-function Wait-ForPaint {
+function Wait-ForPaint([scriptblock]$CheckFrame) {
     $previous = $null
+    $issue = $null
     $steady = [Diagnostics.Stopwatch]::StartNew()
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt 12) {
@@ -18,11 +19,21 @@ function Wait-ForPaint {
         try {
             $picture.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
             $state = [Convert]::ToBase64String($hash.ComputeHash($stream.ToArray()))
+            if ($state -ne $previous) {
+                $steady.Restart()
+                $previous = $state
+                $issue = $null
+            } elseif ($steady.ElapsedMilliseconds -ge 280) {
+                if (-not $CheckFrame) { return }
+                # A queued activation can leave the old frame stable. Verify the
+                # exact bitmap that settled and keep the original 12 s deadline.
+                $issue = & $CheckFrame $picture
+                if (-not $issue) { return }
+            }
         } finally { $hash.Dispose(); $stream.Dispose(); $picture.Dispose() }
-        if ($state -ne $previous) { $steady.Restart(); $previous = $state }
-        elseif ($steady.ElapsedMilliseconds -ge 280) { return }
         Start-Sleep -Milliseconds 90
     }
+    if ($issue) { throw $issue }
     throw 'The import dialog did not finish painting'
 }
 
@@ -96,20 +107,20 @@ function Check-FullInventory {
     if (-not [SmokeWindow]::PostMessage($windowHandle, 0x0086, [IntPtr]1, [IntPtr](-1)) -or
         -not [SmokeWindow]::PostMessage($windowHandle, 0x0006, [IntPtr]1, [IntPtr]::Zero) -or
         -not [SmokeWindow]::PostMessage($windowHandle, 0x0007, [IntPtr]::Zero, [IntPtr]::Zero)) { throw 'Focus event failed' }
-    Wait-ForPaint
-    $focusImage = Get-WindowBitmap
-    try {
+    Wait-ForPaint -CheckFrame {
+        param($focusImage)
         $focusImage.Save((Join-Path $Work 'two-files-focus.png'), [Drawing.Imaging.ImageFormat]::Png)
-        $last = (Named $second -Actionable).Current.BoundingRectangle
+        $file = (Named $second -Actionable).Current
+        if (-not $file.HasKeyboardFocus) { return 'The last file lost keyboard focus after activation' }
+        $last = $file.BoundingRectangle
         $x = [int]($last.Left + $last.Width / 2 - $origin.X)
         $y = [int]($last.Top - $origin.Y)
         $inset = [Math]::Max(1, [Math]::Round($last.Height / 32))
         $upper = $focusImage.GetPixel($x, $y + $inset).ToArgb()
         $lower = $focusImage.GetPixel($x, $y + [int]$last.Height - 2 * $inset).ToArgb()
         $inside = $focusImage.GetPixel($x, $y + [int]($last.Height / 2)).ToArgb()
-        if ($upper -eq $inside -or $lower -ne $upper) { throw 'The two horizontal edges of the last file focus outline are not visible' }
+        if ($upper -eq $inside -or $lower -ne $upper) { return 'The two horizontal edges of the last file focus outline are not visible' }
     }
-    finally { $focusImage.Dispose() }
 }
 
 try {

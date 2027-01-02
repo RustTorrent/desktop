@@ -79,6 +79,43 @@ LABELS = {
     "fileFallback": "Si ningún archivo coincide, se seleccionan todos.",
 }
 
+# Whole-row controls expose their hit area to UIA. Their captions are painted
+# inside that area, unlike standalone headings and labels beside a selector.
+ALIGNMENT_LABELS = {
+    "theme": "Tema",
+    "language": "Idioma",
+    "density": "Densidad de filas",
+    "peerColumns": "Mostrar seeders y leechers",
+    "folder": "Carpeta de descargas",
+    "folderHint": "Se usará para las nuevas transferencias.",
+    "reuse": "Usar la última carpeta de destino",
+    "autoplay": "Reproducir el siguiente",
+    "awake": "Mantener la pantalla encendida",
+    "systemHeading": "Configuración de Windows",
+    "installed": "Versión instalada",
+    "checkUpdates": "Buscar actualizaciones al iniciar y cada día",
+    "installUpdates": "Instalar en segundo plano al dejar RustTorrent en la bandeja",
+    "usage": "Compartir estadísticas de uso",
+    "privateLog": "Registro privado",
+}
+ALIGNMENT_PAGES = {
+    "appearance": ("theme", "language"),
+    "library": ("density", "peerColumns"),
+    "downloads": ("folder", "folderHint", "queueLimit", "defaultPaused", "reuse"),
+    "connection": ("speedProfile", "profileScope", "schedule", "incoming"),
+    "playback": ("seek", "seekHelp", "reopen", "framing", "autoplay", "awake"),
+    "Windows": ("close", "startup", "alerts", "names", "systemHeading", "manage", "defaults"),
+    "updates": ("installed", "runningVersion", "checkUpdates", "installUpdates"),
+    "diagnostics": ("usage", "privateLog", "logFile"),
+}
+WHOLE_ROWS = {
+    "peerColumns", "defaultPaused", "reuse", "schedule", "incoming", "autoplay", "awake",
+    "close", "startup", "alerts", "names", "manage", "defaults", "checkUpdates", "installUpdates", "usage",
+}
+ROW_INSET = 16
+ROW_GUTTER = 8
+HIT_INSET = ROW_INSET - ROW_GUTTER
+
 
 class SettingsProgress:
     """Track completed log records from the worker, even if a native UIA call hangs."""
@@ -116,14 +153,18 @@ class SettingsProgress:
         return f"{self.stage} ({now - self.started:.0f}s elapsed, {now - self.last_progress:.0f}s on this step)"
 
 
-def capture(app, language, theme, destination, disposable_clipboard=False, connection_only=False, quick=False):
+def capture(app, language, theme, destination, disposable_clipboard=False, connection_only=False, quick=False,
+            alignment=False):
     worker = Path(__file__).with_suffix(".ps1")
-    labels = LABELS
+    labels = {**LABELS, **ALIGNMENT_LABELS} if alignment else LABELS
     if language != "es":
         catalogues = worker.resolve().parents[1] / "src-tauri" / "locales"
         translated = dict(line.split("\t", 1) for catalogue in catalogues.glob(f"*.{language}.tsv")
                           for line in catalogue.read_text(encoding="utf-8-sig").splitlines() if "\t" in line)
-        labels = {key: translated[value] for key, value in LABELS.items()}
+        labels = {key: translated[value] for key, value in labels.items()}
+    if alignment:
+        labels = {**labels, "Windows": "Windows", "logFile": "debug.log",
+                  "pages": ALIGNMENT_PAGES, "wholeRows": sorted(WHOLE_ROWS)}
     weekdays = f"{labels['monShort']}–{labels['friShort']}"
     overnight_days = f"{labels['tueShort']}–{labels['friShort']}"
     default_rates = labels["scheduleRates"].format("1024" + labels["unit"], "128" + labels["unit"])
@@ -143,7 +184,8 @@ def capture(app, language, theme, destination, disposable_clipboard=False, conne
         try:
             # Bound both a single stalled native call and the entire five-layout run.
             options = [language, theme, *(["-DisposableClipboard"] if disposable_clipboard else []),
-                       *(["-ConnectionOnly"] if connection_only else []), *(["-Quick"] if quick else [])]
+                       *(["-ConnectionOnly"] if connection_only else []), *(["-Quick"] if quick else []),
+                       *(["-Alignment"] if alignment else [])]
             run_desktop(app, work, worker, options=options, tick=progress.check, timeout=1200,
                         helpers=("smoke_windows_transfer_rows.ps1",))
         except (TimeoutError, RuntimeError) as error:
@@ -161,6 +203,84 @@ def capture(app, language, theme, destination, disposable_clipboard=False, conne
                         shutil.copyfile(path, destination / f"{language}-{theme}-{path.name}")
         data = json.loads((work / "layout.json").read_text(encoding="utf-8-sig"))
         return data
+
+
+def verify_hover(context, row, sample, sidebar):
+    idle, hover, restored = sample["states"]
+    for state, paint in zip(("idle", "hover", "restored"), sample["states"]):
+        if not paint["gutters"] or paint["sidebar"] != sidebar["fill"] or paint["row"] == paint["sidebar"]:
+            raise ValueError(f"{context}: missing clear {ROW_GUTTER} px gutters at {state}: {paint}")
+    if idle["row"] != sample["page"] or idle["row"] == hover["row"] or restored != idle:
+        raise ValueError(f"{context}: row did not highlight and return to idle: {sample['states']}")
+    edge = sample["edge"]
+    if edge["left"] != sidebar["right"] + ROW_GUTTER or any(
+            abs(edge[side] - row[side]) > 1 for side in ("left", "right", "top", "bottom")):
+        raise ValueError(f"{context}: the painted hover {edge} misses the clickable row {row}")
+    if edge["pixels"] < 0.65 * (edge["right"] - edge["left"]) * (edge["bottom"] - edge["top"]):
+        raise ValueError(f"{context}: the hover does not cover the whole row")
+
+
+def verify_alignment(language, samples):
+    failures = []
+    for layout in ("attached", "detached", "attached-compact", "detached-compact"):
+        compact = layout.endswith("-compact")
+        pages = samples[layout]
+        reference = pages["appearance"]
+        baseline = None
+        for page, keys in ALIGNMENT_PAGES.items():
+            sample = pages[page]
+            context = f"{language}/{layout}/{page}"
+            if compact:
+                toolbar = sample["items"].get("toolbar")
+                if not toolbar:
+                    failures.append(f"{context}: missing compact header")
+                    continue
+                boundary = toolbar["left"]
+            else:
+                sidebar = sample["sidebar"]
+                boundary = sidebar[0]["right"]
+                if len(sidebar) != 3 or any(abs(s["right"] - s["hitRight"] - 6) > 1
+                                            or abs(s["right"] - boundary) > 1
+                                            or s["fill"] != sidebar[0]["fill"] for s in sidebar):
+                    failures.append(f"{context}: inconsistent sidebar boundary {sidebar}")
+                if page in ("Windows", "connection"):
+                    key = "close" if page == "Windows" else "schedule"
+                    verify_hover(context, sample["items"][key], sample["hover"], sidebar[0])
+            if baseline is None:
+                baseline = boundary
+            if abs(boundary - baseline) > 1:
+                failures.append(f"{context}: page edge moved from {baseline} to {boundary}")
+            expected = boundary + ROW_INSET
+            if page == "connection" and ("dividers" in sample or not compact):
+                row = sample["items"]["schedule"]
+                verify_schedule_dividers(context, sample["dividers"], row)
+                verify_schedule_definitions(context, row, sample["scheduleInk"])
+            if layout.startswith("attached") and sample["client"] != ([680, 470] if compact else [1120, 720]):
+                failures.append(f"{context}: wrong manager size {sample['client']}")
+            if sample["client"] != reference["client"]:
+                failures.append(f"{context}: window size changed while navigating")
+            required = {"toolbar"} if compact else {"heading"}
+            required.update(keys[:2] if compact else keys)
+            for key in sorted(required - sample["items"].keys()):
+                failures.append(f"{context}: missing {key}")
+            for key, item in sample["items"].items():
+                if key == "toolbar":
+                    continue
+                if item["bottom"] > sample["footer"] - 4:
+                    if key in required:
+                        failures.append(f"{context}: {key} reaches the footer")
+                    continue
+                inset = HIT_INSET if key in WHOLE_ROWS else 0
+                origin = item["left"] + inset
+                if abs(origin - expected) > 1:
+                    failures.append(f"{context}: {key} starts at {origin}, expected {expected}")
+                # Glyphs such as I have a small side bearing. Check the actual
+                # title and its wrapped help independently of UIA bounds.
+                ink = item["ink"]
+                if not ink or any(not -1 <= x - expected <= 3 for x in ink):
+                    failures.append(f"{context}: {key} painted at {ink}, expected the text edge at {expected}")
+    if failures:
+        raise ValueError("\n".join(failures))
 
 
 def center(rect, axis):
@@ -294,7 +414,8 @@ def verify_windows(size, top, bottom, *intermediate):
     if missing:
         raise ValueError(f"{size}: no fully visible capture for {sorted(missing)}")
     reference, first_ink, _ = visible["close"]
-    if not 19 <= top["items"]["save"]["right"] - reference["right"] <= 26:
+    # The scroll track lies beyond a clear strip outside the clickable row.
+    if not 7 <= top["items"]["save"]["right"] - reference["right"] - ROW_GUTTER <= 14:
         raise ValueError(f"{size}: the scroll gutter has no dedicated space")
     for key in keys:
         row, ink, scrolled = visible[key]
@@ -307,10 +428,10 @@ def verify_windows(size, top, bottom, *intermediate):
         caption, mark = ink["caption"], ink["mark"]
         if key == "startup":
             verify_caption_spacing(f"{size} Windows startup", row, caption)
-        if not 16 <= caption["left"] - row["left"] <= 19:
+        if not HIT_INSET <= caption["left"] - row["left"] <= HIT_INSET + 3:
             raise ValueError(f"{size}: {key} label lacks its inner margin")
         if key in switches:
-            if not 16 <= row["right"] - mark["right"] <= 19:
+            if not HIT_INSET <= row["right"] - mark["right"] <= HIT_INSET + 3:
                 raise ValueError(f"{size}: {key} switch lacks its inner margin")
             upper, lower = mark["top"] - row["top"], row["bottom"] - mark["bottom"]
             # A fractional scroll can round the UIA rectangle and the rasterized track onto
@@ -397,18 +518,17 @@ def verify_schedule_definitions(context, row, ink):
     entries = [line for line in details if "valueLeft" in line]
     if len(entries) != 2:
         raise ValueError(f"{context}: expected a painted label and value for both hours and limits, saw {details}")
-    rule = preview.get("rule")
-    if not rule or not 1 <= rule["right"] - rule["left"] <= 2 or abs(rule["left"] - caption["left"]) > 2:
-        raise ValueError(f"{context}: the preview has no continuous rule aligned with its title: {rule}")
+    if preview.get("rule"):
+        raise ValueError(f"{context}: the saved schedule still has a vertical accent")
     for line in entries:
         if line["valueLeft"] - line["labelRight"] < 12:
             raise ValueError(f"{context}: the schedule label touches its value: {line}")
-        if not 10 <= line["left"] - rule["left"] <= 15:
-            raise ValueError(f"{context}: the preview label has no clear inset from its rule: {line}")
+        if abs(line["left"] - caption["left"]) > 2:
+            raise ValueError(f"{context}: the saved label misses the title edge: {line}")
         if abs(line["left"] - entries[0]["left"]) > 2 or abs(line["valueLeft"] - entries[0]["valueLeft"]) > 2:
             raise ValueError(f"{context}: the schedule label or value is outside its column: {line}")
     for line in details:
-        if row["right"] - line["right"] < 15:
+        if row["right"] - line["right"] < HIT_INSET - 1:
             raise ValueError(f"{context}: a schedule value reaches the trailing inset: {line}")
         if "valueLeft" not in line and abs(line["left"] - entries[0]["valueLeft"]) > 2:
             raise ValueError(f"{context}: a wrapped schedule value leaves its column: {line}")
@@ -422,7 +542,8 @@ def verify_schedule_header(context, edge, ink):
     title, *note = lines
     if abs(center(title, "y") - center(track, "y")) > 3 or not 9 <= track["top"] - edge["top"] <= 12:
         raise ValueError(f"{context}: switch must line up with its title and upper inset: {title}, {track}")
-    if any(not 16 <= margin <= 19 for margin in (title["left"] - edge["left"], edge["right"] - track["right"])):
+    if any(not HIT_INSET <= margin <= HIT_INSET + 3
+           for margin in (title["left"] - edge["left"], edge["right"] - track["right"])):
         raise ValueError(f"{context}: title or switch is too close to its side of the header")
     if note[0]["top"] < track["bottom"] + 3:
         raise ValueError(f"{context}: the note sits beside the track or touches it")
@@ -430,6 +551,20 @@ def verify_schedule_header(context, edge, ink):
         if abs(line["left"] - title["left"]) > 2 or track["left"] - line["right"] < 15:
             raise ValueError(f"{context}: a line of the note reaches the switch column or misses the title edge: {line}")
     verify_caption_spacing(context, edge, caption)
+
+
+def verify_schedule_dividers(context, dividers, row):
+    if not dividers["plain"] or not dividers["gutters"]:
+        raise ValueError(f"{context}: the schedule must have clear sides and no enclosing surface")
+    if abs(row["top"] - dividers["top"] - 8) > 1:
+        raise ValueError(f"{context}: the top divider needs 7 px of clear space above the header")
+    for name in ("first", "last"):
+        rule = dividers[name]
+        margins = rule["left"] - row["left"], row["right"] - rule["right"]
+        if not rule["single"] or any(abs(m - HIT_INSET) > 1 for m in margins):
+            raise ValueError(f"{context}: {name} divider must be 1 px tall and span the text column: {rule}")
+    if edge_pair(dividers["first"]) != edge_pair(dividers["last"]):
+        raise ValueError(f"{context}: the two schedule dividers have different widths")
 
 
 def verify_connection_highlight(size, sample):
@@ -465,21 +600,21 @@ def verify_connection_highlight(size, sample):
         if reading["caption"] != caption or reading["preview"] != ink["preview"]:
             raise ValueError(f"{context}: header or saved values move on {state}")
     verify_speed_profile(size, sample["profile"], caption)
-    panel = sample["schedulePanel"]
-    sides = row["left"] - panel["left"], panel["right"] - row["right"]
-    bottom = panel["bottom"] - ink["preview"]["lines"][-1]["bottom"]
-    if any(not 7 <= inset <= 11 for inset in sides) or abs(sides[0] - sides[1]) > 2:
-        raise ValueError(f"{context}: the painted panel must frame both sides of the switch, got {sides} px")
+    dividers = sample["dividers"]
+    verify_schedule_dividers(context, dividers, row)
+    for name, paint in (("hover", hover), ("focus", focus)):
+        if not sample[f"{name}Gutters"] or any(abs(paint[side] - row[side]) > 1 for side in ("left", "right")):
+            raise ValueError(f"{context}: {name} paint must cover the clickable row and leave clear gutters")
+    bottom = dividers["bottom"] - ink["preview"]["lines"][-1]["bottom"]
     if not 8 <= bottom <= 17:
-        raise ValueError(f"{context}: the last preview line sits {bottom} px above the panel's bottom edge")
+        raise ValueError(f"{context}: the last saved value ends {bottom} px above the lower divider")
     profile = sample["profile"]
-    if not 7 <= profile["panelGap"] <= 22:
-        raise ValueError(f"{context}: the speed profile and the schedule panel have a {profile['panelGap']} px gap")
-    if (profile["fill"] != panel["page"] or sample["fill"] != panel["fill"]
-            or len({panel["fill"], panel["border"], panel["page"]}) != 3):
-        raise ValueError(f"{context}: the schedule needs its own filled, outlined surface on the page")
-    if not 7 <= row["top"] - panel["top"] <= 11:
-        raise ValueError(f"{context}: the header crowds the schedule panel's top edge")
+    if not 7 <= profile["dividerGap"] <= 22:
+        raise ValueError(f"{context}: gap after the speed profile is {profile['dividerGap']} px")
+    if profile["fill"] != dividers["page"] or sample["fill"] != dividers["page"]:
+        raise ValueError(f"{context}: schedule and speed profile must share the page background")
+    if any(abs(dividers["first"][side] - profile["span"][side]) > 1 for side in ("left", "right")):
+        raise ValueError(f"{context}: the dividers do not align with the speed fields")
     if abs(profile["span"]["left"] - caption["left"]) > 3 or abs(profile["span"]["right"] - mark["right"]) > 2:
         raise ValueError(f"{context}: the rate controls miss the schedule caption or switch column")
     if not 7 <= sample["groupGap"] <= 16:
@@ -489,13 +624,15 @@ def verify_connection_highlight(size, sample):
         raise ValueError(f"{context}: the peer setting uses different text or switch edges")
     peer_row = sample["peerRow"]
     peer_edge = sample["peerEdge"]
+    if not sample["peerGutters"] or any(abs(peer_edge[side] - row[side]) > 1 for side in ("left", "right")):
+        raise ValueError(f"{size}: the peer highlight does not share the schedule gutters")
     if any(abs(peer_edge[edge] - peer_row[edge]) > 2 for edge in ("left", "right", "top", "bottom")):
         raise ValueError(f"{size}: incoming connection highlight {peer_edge} misses the edges of its hit target {peer_row}")
     verify_caption_spacing(f"{size} incoming connections", peer_edge, peer["caption"])
     if (peer["mark"]["left"] - peer["caption"]["right"] < 8
             or any(abs(center(peer[key], "y") - center(peer_edge, "y")) > 3 for key in ("caption", "mark"))):
         raise ValueError(f"{size}: incoming connection text is crowded or off-centre against its switch")
-    if abs(sample["groupGap"] - (peer_row["top"] - panel["bottom"])) > 2:
+    if abs(sample["groupGap"] - (peer_row["top"] - dividers["bottom"])) > 2:
         raise ValueError(f"{context}: the gap before peer connections crosses another painted surface")
 
 
@@ -581,13 +718,15 @@ def verify_expanded_schedule(size, sample):
     items = sample["expanded"]
     if "overnight" in items:
         overnight = items["overnight"]
+        verify_schedule_dividers(f"{size} overnight draft", overnight["dividers"], overnight["row"])
         verify_schedule_definitions(f"{size} overnight draft at maximum rate", overnight["row"], overnight["ink"])
     # The resting row is transparent. Measure its margins against the visible
     # outline and verify the independently rounded accessibility bounds below.
     verify_schedule_header(f"{size} expanded schedule", items["headerHoverEdge"], items["headerInk"])
     for state in ("Hover", "Focus"):
         edge, ink = items[f"header{state}Edge"], items[f"header{state}Ink"]
-        if any(abs(edge[k] - items["headerRow"][k]) > 2 for k in ("left", "right", "top", "bottom")):
+        if not items[f"header{state}Gutters"] or any(
+                abs(edge[k] - items["headerRow"][k]) > 1 for k in ("left", "right", "top", "bottom")):
             raise ValueError(f"{size}: the expanded {state.lower()} outline misses the header")
         verify_schedule_header(f"{size} expanded {state.lower()}", edge, ink)
         if ink["caption"] != items["headerInk"]["caption"]:
@@ -625,8 +764,8 @@ def verify_expanded_schedule(size, sample):
             or not 12 <= end["left"] - start["right"] <= 20):
         raise ValueError(f"{size}: the schedule time fields do not fill two equal columns inside the profile")
     if start["fill"] != end["fill"] or start["fill"] == items["clockGutter"]:
-        raise ValueError(f"{size}: one or both time fields are indistinguishable from their surrounding panel")
-    if sunday["right"] > items["schedule"]["right"] - 15:
+        raise ValueError(f"{size}: one or both time fields are indistinguishable from the page")
+    if sunday["right"] > items["schedule"]["right"] - HIT_INSET + 1:
         raise ValueError(f"{size}: the last weekday reaches the row edge")
 
 
@@ -657,6 +796,8 @@ if __name__ == "__main__":
     parser.add_argument("--language", choices=("es", "en", "fr"), help="Check one language. By default all three are checked.")
     parser.add_argument("--theme", choices=("dark", "light"), help="Override the usual theme for each language.")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--alignment", action="store_true",
+                      help="Measure the text column in all eight Settings pages, attached, detached and compact.")
     mode.add_argument("--connection-only", action="store_true",
                       help="Check Connection, its footer and the section selectors in the default and short windows.")
     mode.add_argument("--quick", action="store_true",
@@ -667,9 +808,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     app = args.application.resolve(strict=True)
     samples = {lang: capture(app, lang, args.theme or theme, args.capture_directory, args.disposable_clipboard,
-                             args.connection_only, args.quick) for lang, theme in
+                             args.connection_only, args.quick, args.alignment) for lang, theme in
                (("es", "dark"), ("en", "dark"), ("fr", "light")) if args.language in (None, lang)}
     for lang, samples_by_size in samples.items():
+        if args.alignment:
+            verify_alignment(lang, samples_by_size)
+            continue
         verify_compact_attached(lang, samples_by_size["attached-compact"])
         verify_section_choices(lang, samples_by_size["minimum-choices"], [510, 320])
         for size in ("attached", "compact-short"):
@@ -681,7 +825,10 @@ if __name__ == "__main__":
             continue
         hit = samples_by_size["compact-search"]
         row, caption, section = hit["row"], hit["ink"]["caption"], hit["ink"]["mark"]
-        if not (15 <= caption["left"] - row["left"] <= 19 and 15 <= row["right"] - section["right"] <= 19
+        if not hit["gutters"] or edge_pair(row) != edge_pair(samples_by_size["compact-top"]["items"]["close"]):
+            raise ValueError(f"{lang}: the search result does not share the Windows row gutters")
+        if not (HIT_INSET - 1 <= caption["left"] - row["left"] <= HIT_INSET + 3
+                and HIT_INSET - 1 <= row["right"] - section["right"] <= HIT_INSET + 3
                 and section["left"] - caption["right"] >= 12):
             raise ValueError(f"{lang}: painted search title and section are too close to each other or their edges")
         for name in ("attached", "normal", "compact", "compact-short", "minimum"):
@@ -704,6 +851,9 @@ if __name__ == "__main__":
                 raise ValueError(f"{size}: the setting switch and playback selector end on different edges")
             if abs(row_ink["caption"]["left"] - playback["items"]["seek-label"]["left"]) > 3:
                 raise ValueError(f"{size}: the setting and playback captions start on different edges")
+    if args.alignment:
+        print(f"Verified all eight Settings pages ({', '.join(samples)}) in four layouts using UIA and painted labels.")
+        raise SystemExit(0)
     if args.connection_only:
         print(f"Verified Connection and its footer ({', '.join(samples)}) at default and short window sizes.")
         raise SystemExit(0)

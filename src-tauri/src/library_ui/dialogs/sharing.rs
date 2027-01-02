@@ -107,14 +107,20 @@ impl ShareDialog {
             } else {
                 tr("Las direcciones completas de los trackers pueden contener una clave de acceso personal.")
             };
-            ui.label(RichText::new(hint).color(colors.secondary));
+            // Keep the explanation and any changed-source warning under the
+            // checkbox caption, even when the tracker count wraps.
+            let indent = ui.spacing().icon_width + ui.spacing().icon_spacing;
+            let margin = egui::Margin { left: indent.round() as i8, ..Default::default() };
+            Frame::NONE.inner_margin(margin).show(ui, |ui| {
+                ui.label(RichText::new(hint).color(colors.secondary));
+                if self.message == Some(SOURCES_CHANGED) {
+                    ui.label(tr(SOURCES_CHANGED));
+                }
+            });
         } else if self.snapshot.private {
             ui.label(tr("Añade un tracker para compartir este torrent privado."));
         } else {
             ui.weak(tr("Sin trackers."));
-        }
-        if self.message == Some(SOURCES_CHANGED) && count > 0 {
-            ui.label(tr(SOURCES_CHANGED));
         }
     }
 }

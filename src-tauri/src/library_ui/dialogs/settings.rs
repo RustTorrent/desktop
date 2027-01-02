@@ -542,16 +542,17 @@ impl Navigation {
                         + 20.
                 })
                 .sum();
-            rows::inset_page(ui, width, rows::PAGE_INSET, |ui| {
-                if ui.available_width() >= tabs_width {
-                    ui.horizontal(|ui| {
+            ui.scope(|ui| {
+                ui.set_width(width);
+                if width - 2. * f32::from(rows::ROW_INSET) >= tabs_width {
+                    rows::content(ui, |ui| ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.;
                         for section in Section::ALL {
                             if tab_label(ui, section.label(), self.section == section).clicked() {
                                 self.select_section(section);
                             }
                         }
-                    });
+                    }));
                 } else {
                     choice_row(
                         ui,
@@ -568,11 +569,15 @@ impl Navigation {
             self.page(ui, (height - nav_height).max(1.), false, &mut page);
         } else {
             ui.horizontal_top(|ui| {
+                // The inset inside each row already separates its text from the sidebar.
+                let spacing = ui.spacing().item_spacing.x;
+                ui.spacing_mut().item_spacing.x = 0.;
                 egui::Frame::new()
                     .fill(colors.toolbar)
                     .corner_radius(5)
                     .inner_margin(6)
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = spacing;
                         ui.vertical(|ui| {
                             ui.set_width(152.);
                             ui.spacing_mut().item_spacing.y = 3.;
@@ -652,19 +657,13 @@ impl Navigation {
                                 });
                         })
                     });
-                // Keep the section title still when the rows supply their own gutter.
-                let trim = if self.rows_supply_insets() { rows::ROW_INSET - rows::PAGE_INSET } else { 0 };
-                ui.add_space(10. - f32::from(trim));
+                ui.spacing_mut().item_spacing.x = spacing;
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
                     self.page(ui, height, true, &mut page);
                 });
             });
         }
-    }
-
-    fn rows_supply_insets(&self) -> bool {
-        self.section == Section::Updates && self.query.trim().is_empty()
     }
 
     fn page(
@@ -687,32 +686,29 @@ impl Navigation {
                 scroll = scroll.vertical_scroll_offset(0.);
             }
             scroll.show(ui, |ui| {
-                // In the sidebar layout each update row already leaves room
-                // for its hover surface. Avoid adding a second gutter to them.
-                let row_inset = show_heading && self.rows_supply_insets();
-                let inset = if row_inset { 0 } else { rows::PAGE_INSET };
-                rows::inset_page(ui, content_width.min(ui.available_width()), inset, |ui| {
+                let width = content_width.min(ui.available_width());
+                ui.scope(|ui| {
+                    ui.set_width(width);
                     ui.add_space(5.);
                     // Keep errors and their expandable details in the scrollable
                     // page. A failed write must never push Save below the window.
                     if let Some(problem) = &self.problem {
-                        ui.horizontal_top(|ui| {
-                            let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), Sense::hover());
-                            icon(ui, rect, Icon::Warning, Palette::of(ui).oxide);
-                            ui.vertical(|ui| crate::library_ui::notifications::action_error(ui, problem));
+                        rows::content(ui, |ui| {
+                            ui.horizontal_top(|ui| {
+                                let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), Sense::hover());
+                                icon(ui, rect, Icon::Warning, Palette::of(ui).oxide);
+                                ui.vertical(|ui| crate::library_ui::notifications::action_error(ui, problem));
+                            });
+                            ui.separator();
                         });
-                        ui.separator();
                     }
                     if searching {
                         self.search_results(ui);
                         return;
                     }
-                    if row_inset {
-                        rows::inset_controls(ui, 0, |ui| ui.heading(self.section.label()));
+                    if show_heading {
+                        rows::content(ui, |ui| ui.heading(self.section.label()));
                         ui.add_space(4.);
-                    } else if show_heading {
-                        ui.heading(self.section.label());
-                        ui.add_space(9.);
                     }
                     // A sizing pass or an editor waiting for a save cannot
                     // accept keyboard focus. Keep the request for its next frame.
@@ -727,7 +723,7 @@ impl Navigation {
         let found = results(&self.query);
         self.result_index = self.result_index.min(found.len().saturating_sub(1));
         if found.is_empty() {
-            ui.weak(tr("Ningún ajuste coincide con la búsqueda."));
+            rows::content(ui, |ui| ui.weak(tr("Ningún ajuste coincide con la búsqueda.")));
             return;
         }
         let colors = Palette::of(ui);
@@ -750,15 +746,16 @@ impl Navigation {
             let (id, slot) = ui.allocate_space(vec2(width, height));
             let rect = visibility::padded_surface(slot, ui.clip_rect(), rows::ROW_VERTICAL_INSET);
             let r = visibility::whole_row(ui, rect, |ui| {
-                let r = ui.interact(slot, id, Sense::click());
+                let r = ui.interact(rows::interaction_bounds(slot), id, Sense::click());
+                let highlight = rows::interaction_bounds(rect);
                 r.widget_info(|| {
                     egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, ui.is_enabled(), active, &label)
                 });
                 if active || r.hovered() {
-                    ui.painter().rect_filled(rect, 4., if active { colors.selected } else { colors.hover });
+                    ui.painter().rect_filled(highlight, 4., if active { colors.selected } else { colors.hover });
                 }
                 if r.has_focus() {
-                    ui.painter().rect_stroke(rect, 4., Stroke::new(1., colors.oxide), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(highlight, 4., Stroke::new(1., colors.oxide), egui::StrokeKind::Inside);
                 }
                 ui.painter().galley(
                     pos2(rect.right() - inset - category.size().x, rect.center().y - category.size().y * 0.5),
@@ -798,23 +795,25 @@ pub(super) fn appearance_page(
     language: &mut crate::i18n::Preference,
     target: Option<&str>,
 ) {
-    ui.strong(tr("Tema"));
-    ui.horizontal(|ui| {
-        let width = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
-        for (choice, label) in [
-            (ThemeChoice::System, tr("Sistema")),
-            (ThemeChoice::Light, tr("Claro")),
-            (ThemeChoice::Dark, tr("Oscuro")),
-        ] {
-            let tile = theme_tile(ui, choice, label, *theme == choice, width);
-            focus_match(&tile, target == Some("Tema") && *theme == choice);
-            if tile.clicked() {
-                *theme = choice;
+    rows::content(ui, |ui| {
+        ui.strong(tr("Tema"));
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
+            for (choice, label) in [
+                (ThemeChoice::System, tr("Sistema")),
+                (ThemeChoice::Light, tr("Claro")),
+                (ThemeChoice::Dark, tr("Oscuro")),
+            ] {
+                let tile = theme_tile(ui, choice, label, *theme == choice, width);
+                focus_match(&tile, target == Some("Tema") && *theme == choice);
+                if tile.clicked() {
+                    *theme = choice;
+                }
             }
-        }
+        });
     });
     ui.add_space(9.);
-    ui.separator();
+    rows::divider(ui);
     ui.add_space(6.);
     choice_row(
         ui,
@@ -1016,7 +1015,7 @@ pub(super) fn windows_page(
     };
     focus_match(&startup_switch, target == Some(logon));
 
-    ui.separator();
+    rows::divider(ui);
     dependent_switches(
         ui, target,
         ("Mostrar avisos en Windows", &mut view.desktop_notifications),
@@ -1024,7 +1023,7 @@ pub(super) fn windows_page(
         "Activa los avisos para elegir si incluyen el nombre de la transferencia.",
     );
 
-    ui.separator();
+    rows::divider(ui);
     let startup_apps = "Aplicaciones de inicio";
     let file_types = "Archivos .torrent y enlaces magnet";
     let manage = rows::system_shortcut(
@@ -1053,11 +1052,14 @@ pub(super) fn downloads(
     disk: &mut DiskSpace,
     target: Option<&str>,
 ) -> bool {
-    ui.strong(tr("Carpeta de descargas"));
-    ui.weak(tr("Se usará para las nuevas transferencias."));
-    let field = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), CONTROL_HEIGHT));
-    let browse = visibility::whole_row(ui, field, |ui| destination::settings_folder_button(ui, folder));
-    focus_match(&browse, target == Some("Carpeta de descargas"));
+    let browse = rows::content(ui, |ui| {
+        ui.strong(tr("Carpeta de descargas"));
+        ui.weak(tr("Se usará para las nuevas transferencias."));
+        let field = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), CONTROL_HEIGHT));
+        let browse = visibility::whole_row(ui, field, |ui| destination::settings_folder_button(ui, folder));
+        focus_match(&browse, target == Some("Carpeta de descargas"));
+        browse
+    });
     let free = disk.poll(ui, folder, &desktop.runtime, space::volume_space)
         .map(|(available, total)| tf("{0} libres de {1}", &[&bytes(available), &bytes(total)]));
     if *folder != desktop.downloads {
@@ -1077,14 +1079,14 @@ pub(super) fn downloads(
     } else {
         // Search can reveal the last control before the drive answers. Keep
         // this line at the same height on the first, failed and ready frames.
-        volume_status(ui, free.as_deref(), disk.reading());
+        rows::content(ui, |ui| volume_status(ui, free.as_deref(), disk.reading()));
     }
     ui.add_space(7.);
-    ui.separator();
+    rows::divider(ui);
     ui.add_space(5.);
     queue_control(ui, queue_limit, target == Some("Descargas simultáneas"));
     ui.add_space(5.);
-    ui.separator();
+    rows::divider(ui);
     let hint = tr("Puedes cambiarlo al añadir cada torrent.");
     let pause = switch(ui, paused, tr("Añadir en pausa de forma predeterminada"))
         .on_hover_text(hint);
@@ -1216,19 +1218,17 @@ pub(super) fn connection(
     times.temporary = live.temporary;
     speed_profile(ui, limits, times, live, target);
     ui.add_space(8.);
-    // Extend the schedule surface into the page gutter. The fields above it
-    // and the peer row below it keep the same text and control edges.
-    let panel_gutter = 8;
-    egui::Frame::new()
-        .fill(colors.field)
-        .stroke(Stroke::new(1., colors.line))
-        .outer_margin(egui::Margin::symmetric(-panel_gutter, 0))
-        .inner_margin(egui::Margin::same(panel_gutter - 1))
-        .corner_radius(5)
+    // Keep the weekly editor on the same grid as the speed fields above it.
+    let schedule = egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(0, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             times.show(ui, limits, live.settings, target);
         });
+    let bounds = schedule.response.rect.shrink2(vec2(f32::from(rows::ROW_INSET), 0.));
+    for y in [bounds.top() + 0.5, bounds.bottom() - 0.5] {
+        ui.painter().hline(bounds.x_range(), y, Stroke::new(1., colors.line));
+    }
     ui.add_space(8.);
     incoming_connections(ui, incoming, active, target);
 }

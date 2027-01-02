@@ -123,16 +123,15 @@ pub(in crate::library_ui) fn copyable_download_path(ui: &mut Ui, path: &Path, ca
     }
 }
 
-pub(in crate::library_ui) fn folder_button(ui: &mut Ui, path: &Path, max_width: f32) -> egui::Response {
-    render_folder_button(ui, path, max_width, false)
-}
-
 pub(super) fn settings_folder_button(ui: &mut Ui, path: &Path) -> egui::Response {
     let width = ui.available_width();
-    render_folder_button(ui, path, width, true)
+    folder_button(ui, path, width)
 }
 
-fn render_folder_button(ui: &mut Ui, path: &Path, max_width: f32, fill: bool) -> egui::Response {
+// Callers reserve the trailing menu or clear button before sizing the field.
+// Only the path text can shrink when the user chooses another directory.
+pub(in crate::library_ui) fn folder_button(ui: &mut Ui, path: &Path, width: f32) -> egui::Response {
+    let width = width.max(1.);
     let colors = Palette::of(ui);
     let font = egui::TextStyle::Body.resolve(ui.style());
     let measure = |s: &str| {
@@ -141,14 +140,9 @@ fn render_folder_button(ui: &mut Ui, path: &Path, max_width: f32, fill: bool) ->
     };
     let browse = measure(tr("Cambiar…"));
     let end_width = browse.size().x + 20.;
-    let name_width = (max_width - end_width - 35.).max(1.);
+    let name_width = (width - end_width - 35.).max(1.);
     let short = compact_path(path, |text| measure(text).size().x <= name_width);
     let name = measure(&short);
-    let width = if fill {
-        max_width
-    } else {
-        (name.size().x + 35. + end_width).min(max_width)
-    }.max(1.);
     let (rect, response) = ui.allocate_exact_size(vec2(width, CONTROL_HEIGHT), Sense::click());
     let full = path.display().to_string();
     response.widget_info(|| {
@@ -484,7 +478,50 @@ mod tests {
     }
 
     #[test]
-    fn settings_folder_fills_the_column_while_inline_folders_fit_the_path() {
+    fn import_and_category_folder_actions_stay_at_the_right_edge_when_paths_change() {
+        use crate::library_ui::navigation::category_folder_control;
+        let short = Path::new("media");
+        let long = short.join("exports".repeat(18));
+        for width in [390., 504., 555., 700.] {
+            for scale in [1., 1.25, 1.5, 2.] {
+                for category_editor in [false, true] {
+                    let ctx = egui::Context::default();
+                    ctx.enable_accesskit();
+                    let mut previous = None;
+                    for path in [short, long.as_path()] {
+                        let mut input = egui::RawInput {
+                            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 320.))),
+                            ..Default::default()
+                        };
+                        input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                        let frame = ctx.run(input, |ctx| {
+                            egui::CentralPanel::default().frame(Frame::NONE.inner_margin(15)).show(ctx, |ui| {
+                                if category_editor {
+                                    category_folder_control(ui, &mut Some(path.to_owned()));
+                                } else {
+                                    let mut dest = ImportDestination { category: Some("Documentos".into()), ..Default::default() };
+                                    controls(ui, &Navigation::default(), path, &mut dest, &RecentFolders(vec![]), "abc");
+                                }
+                            });
+                        });
+                        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
+                        let bounds = |label: &str| tree.nodes.iter().find(|(_, n)| n.label() == Some(label))
+                            .unwrap_or_else(|| panic!("missing {label}")).1.bounds().unwrap();
+                        let field = bounds(tr("Cambiar carpeta de destino"));
+                        let action = bounds(tr(if category_editor { "Quitar carpeta de la categoría" } else { "Opciones de destino" }));
+                        assert_eq!(*previous.get_or_insert((field, action)), (field, action));
+                        let near = |a: f64, b: f64| ((a - b) * f64::from(scale)).abs() <= 1.;
+                        assert!(field.x1 < action.x0 && near(field.y0, action.y0) && near(field.y1, action.y1));
+                        assert!(near(action.width(), f64::from(CONTROL_HEIGHT)));
+                        assert!(near(action.x1, f64::from(width - 15.)), "{width} at {scale}x: {action:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn settings_folder_fills_the_column_for_any_path() {
         let ctx = egui::Context::default();
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -497,7 +534,6 @@ mod tests {
                     assert!((rect.width() - expected).abs() < 1.);
                     assert_eq!(rect.height(), CONTROL_HEIGHT);
                 }
-                assert!(folder_button(ui, short, expected).rect.width() < expected);
             });
         });
     }

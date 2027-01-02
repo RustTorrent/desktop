@@ -491,6 +491,7 @@ impl CopyNotice {
 
 pub(crate) struct LibraryUi {
     crash_review: Option<crash_review::Review>,
+    check_previous_crash: bool,
     pub(crate) notices: Arc<std::sync::Mutex<crate::notices::Notices>>,
     pub(crate) usage: Option<tokio::sync::watch::Sender<bool>>,
     #[cfg(windows)]
@@ -653,6 +654,7 @@ impl LibraryUi {
             checking_updates: None,
             hidden_in_tray: false,
             crash_review: None,
+            check_previous_crash: false,
             update_monitor: None,
         }
     }
@@ -1422,10 +1424,17 @@ impl LibraryUi {
             self.error = Some(format!("{error:#}"));
         }
         self.apply_events(ctx, d);
+        if let Some(review) = &mut self.crash_review {
+            review.poll();
+            if review.expired() {
+                self.crash_review = None;
+            }
+        }
         self.prepare_update(ctx, d);
         #[cfg(windows)]
         if self.tray_destination == Some(TrayDestination::Limits)
             && !self.hidden_in_tray
+            && !self.reviewing_crash()
             && !self.busy
             && self.error.is_none()
             && !self.guide.active()
@@ -1481,6 +1490,10 @@ impl LibraryUi {
                 }
             }
         }
+        self.begin_crash_review(crate::diagnostics::crash::take_pending);
+        if self.reviewing_crash() {
+            filter_activation_repeats(ctx);
+        }
         if self.library_active() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F1))
         {
             self.start_library_guide(ctx);
@@ -1525,9 +1538,7 @@ impl LibraryUi {
             node.set_label(tr("Biblioteca"));
         });
         ctx.with_accessibility_parent(library, || self.workspace(ctx, d));
-        let reviewing = self.crash_review.is_some() && !self.hidden_in_tray
-            && self.dialog.is_none() && self.native_editors.is_empty() && !self.busy
-            && self.watch.is_none() && self.detached_file.is_none();
+        let reviewing = self.reviewing_crash();
         if self.dialog.is_some() || self.guide.active() || reviewing {
             ctx.accesskit_node_builder(library, |node| node.set_hidden());
         }
@@ -1584,18 +1595,52 @@ impl LibraryUi {
             || self.inspected_playback_index().is_some()
     }
 
+    pub(crate) fn has_detached_settings(&self) -> bool {
+        self.native_editors.iter().any(|slot| slot.settings_theme().is_some())
+    }
+
     pub(crate) fn yield_player_pin(&self) -> bool {
         // A floating Settings editor needs room too, but the manager must never
         // steal focus back from it.
-        self.manager_has_destination() || self.native_editors.iter().any(|slot| slot.settings_theme().is_some())
+        self.manager_has_destination() || self.has_detached_settings()
     }
 
     pub(crate) fn review_last_crash(&mut self) {
-        self.crash_review = crate::diagnostics::crash::take_pending().map(crash_review::Review::new);
+        self.check_previous_crash = true;
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn defer_unseen_crash(&mut self) {
+        self.check_previous_crash = false;
+    }
+
+    fn can_review_crash(&self) -> bool {
+        !self.hidden_in_tray && self.dialog.is_none() && self.native_editors.is_empty()
+            && !self.busy && self.watch.is_none() && self.detached_file.is_none()
+            && self.play_after_selection.is_none()
+    }
+
+    fn begin_crash_review(&mut self, take: impl FnOnce() -> Option<crate::diagnostics::crash::Report>) {
+        // An unseen incident belongs to the diagnostics session until the
+        // library can offer a choice. A background restart must not consume it.
+        // Notifications consumes its tray request later in the toolbar. Let
+        // that popup (or a queued Settings request) finish before taking it.
+        #[cfg(windows)]
+        if self.tray_destination.is_some() {
+            return;
+        }
+        if self.check_previous_crash && !self.notices_visible && self.can_review_crash() {
+            self.check_previous_crash = false;
+            self.crash_review = take().map(crash_review::Review::new);
+        }
+    }
+
+    fn reviewing_crash(&self) -> bool {
+        self.crash_review.is_some() && self.can_review_crash()
     }
 
     fn library_active(&self) -> bool {
-        self.crash_review.is_none() && self.dialog.is_none() && !self.busy
+        !self.reviewing_crash() && self.dialog.is_none() && !self.busy
     }
 
     fn start_library_guide(&mut self, ctx: &Context) {

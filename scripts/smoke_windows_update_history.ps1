@@ -9,6 +9,8 @@ $more = $labels.more -f $case.notes.Count
 $app = $null
 $windowHandle = [IntPtr]::Zero
 $evidence = [ordered]@{}
+$running = [Diagnostics.FileVersionInfo]::GetVersionInfo($Application).ProductVersion
+$managerTitle = 'RustTorrent ' + [char]0xb7 + ' v' + $running
 
 function Step([string]$name) { [IO.File]::WriteAllText((Join-Path $Work 'phase'), $name) }
 
@@ -22,13 +24,15 @@ function Open-Updates([string]$profile) {
     $start.EnvironmentVariables['NO_PROXY'] = ''
     $script:app = [Diagnostics.Process]::Start($start)
     $script:windowHandle = Wait-Until 'manager' {
-        $h = [SmokeWindow]::FindTitle($app.Id, 'RustTorrent')
+        $h = [SmokeWindow]::FindTitle($app.Id, $managerTitle)
         if ($h -ne [IntPtr]::Zero) { $h }
     } 30
     $script:manager = $windowHandle
     Invoke-Button $labels.settings
     Invoke-Button $labels.updates
-    $null = Wait-Until 'installed version and manual release check' { (Named $labels.installed) -and (Named $labels.check -Actionable) }
+    $null = Wait-Until 'running version matches the title and manual release check' {
+        (Named $labels.installed) -and (Named "RustTorrent $running") -and (Named $labels.check -Actionable)
+    }
 }
 
 function Close-Client {
@@ -151,6 +155,11 @@ try {
     $stamp = Wait-Until 'local date and time of the successful check' { Read-Stamp }
     if ((Read-Note $case.notes[3]) -or (Named $labels.failure)) { throw 'A fresh launch did not show the three-note preview' }
     Check-Authority
+    $start = (Named $labels.installed).Current.BoundingRectangle
+    $release = (Named $title).Current.BoundingRectangle
+    if ([Math]::Abs($release.Left - $start.Left) -gt 1) {
+        throw "Installed version and saved notes are misaligned ($start / $release)"
+    }
     Capture 'attached'
     Activate-WithKeyboard $more
     $null = Reveal 'eighth release note' { Read-Note $case.notes[-1] } -1
@@ -168,18 +177,16 @@ try {
     $null = Reveal 'beginning of the saved edition' { Named $title } 1
     Capture 'detached-offline'
     $footer = (Named $labels.cancel -Actionable).Current.BoundingRectangle
-    $note = (Reveal 'end of the saved edition in the detached editor' { Read-Note $case.notes[-1] } -1).Current.BoundingRectangle
+    $collapse = (Reveal 'collapse command after the last note' { Named $labels.less -Actionable } -1).Current.BoundingRectangle
+    $note = (Read-Note $case.notes[-1]).Current.BoundingRectangle
     $bottomFooter = (Named $labels.cancel -Actionable).Current.BoundingRectangle
-    if ($footer -ne $bottomFooter -or $note.Bottom -gt $footer.Top - 4) {
-        throw "The final release note overlaps or moves the fixed footer ($note / $footer)"
+    if ($footer -ne $bottomFooter -or $collapse.Bottom -gt $footer.Top - 4) {
+        throw "The collapse command overlaps or moves the fixed footer ($collapse / $footer)"
+    }
+    if (-not $note -or $note.IsEmpty -or $note.Bottom -gt $collapse.Top + 1) {
+        throw "The last note must appear above the collapse command ($note / $collapse)"
     }
     Capture 'detached-expanded'
-    $collapse = (Reveal 'expanded disclosure between the third and fourth notes' { Named $labels.less -Actionable } 1).Current.BoundingRectangle
-    $third = (Read-Note $case.notes[2]).Current.BoundingRectangle
-    $fourth = (Read-Note $case.notes[3]).Current.BoundingRectangle
-    if ($third.Bottom -gt $collapse.Top + 1 -or ($fourth -and -not $fourth.IsEmpty -and $fourth.Top -lt $collapse.Bottom - 1)) {
-        throw "The disclosure overlaps a note ($third / $collapse / $fourth)"
-    }
     $evidence['compact'] = @{lastNoteBottom=$note.Bottom; collapseTop=$collapse.Top; collapseBottom=$collapse.Bottom; footerTop=$footer.Top}
     Activate-WithKeyboard $labels.less
     $null = Wait-Until 'the compact list collapsed without changing the edition' { (Named $more -Actionable) -and -not (Read-Note $case.notes[-1]) }

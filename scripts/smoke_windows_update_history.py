@@ -21,7 +21,7 @@ LABELS = {
     "failure": "No se pudo conectar con rusttorrent.com. Comprueba tu conexión y vuelve a intentarlo.",
     "latest": "Tienes la versión más reciente.", "available": "Versión {0} disponible",
     "signed": "Paquete firmado disponible para la versión {0}.", "install": "Instalar {0}",
-    "github": "Ver versión en GitHub", "automaticInstall": "Instalar automáticamente cuando la biblioteca esté inactiva",
+    "github": "Ver versión en GitHub", "automaticInstall": "Instalar en segundo plano al dejar RustTorrent en la bandeja",
 }
 NOTES = {
     "en": [

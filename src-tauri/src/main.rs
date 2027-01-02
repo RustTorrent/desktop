@@ -211,7 +211,7 @@ impl eframe::App for Application {
             // result can commit a background installation in this frame.
             self.windows.take_action(ctx);
             self.library.hidden_in_tray = self.windows.background_idle();
-            self.windows.begin_frame(ctx, &self.library);
+            self.windows.begin_frame(ctx, &mut self.library);
             if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))))
                 && let Some(result) = update_recovery::take_result(&self.desktop.state_dir)
             {

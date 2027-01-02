@@ -70,7 +70,15 @@ impl Review {
         ]
     }
 
-    fn poll(&mut self) {
+    pub(super) fn expired(&self) -> bool {
+        matches!(self.delivery, Delivery::Review | Delivery::Failed) && !self.report.is_fresh()
+    }
+
+    pub(super) fn blocks_install(&self) -> bool {
+        !matches!(self.delivery, Delivery::Sent) && !self.expired()
+    }
+
+    pub(super) fn poll(&mut self) {
         if let Delivery::Sending(rx) = &self.delivery {
             self.delivery = match rx.try_recv() {
                 Ok(Ok(())) => Delivery::Sent,
@@ -81,7 +89,7 @@ impl Review {
     }
 
     fn send(&mut self, submit: impl FnOnce(Report, mpsc::Sender<Result<(), ()>>)) {
-        if !matches!(self.delivery, Delivery::Review | Delivery::Failed) { return; }
+        if !matches!(self.delivery, Delivery::Review | Delivery::Failed) || self.expired() { return; }
         let (tx, rx) = mpsc::channel();
         self.delivery = Delivery::Sending(rx);
         submit(self.report.clone(), tx);
@@ -148,7 +156,7 @@ impl Review {
             let message = match self.delivery {
                 Delivery::Failed => tr("No se pudo confirmar el envío. Puedes reintentarlo con la misma referencia."),
                 Delivery::Sending(_) => tr("Enviando el informe…"),
-                _ => tr("El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. El informe se conserva durante 30 días."),
+                _ => tr("El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. Conservamos el informe hasta 30 días."),
             };
             ui.add(egui::Label::new(RichText::new(message).color(colors.secondary)).wrap());
         }
@@ -175,7 +183,6 @@ impl Review {
     }
 
     pub(super) fn show(&mut self, ctx: &Context, d: &Desktop) -> bool {
-        self.poll();
         let size = ctx.screen_rect().size();
         let modal = egui::Modal::new(egui::Id::new("review-previous-crash"))
             .backdrop_color(Color32::from_black_alpha(65))
@@ -202,6 +209,109 @@ impl Review {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    fn draw_manager(ctx: &Context, library: &mut LibraryUi, desktop: &Arc<Desktop>) {
+        library.last_read = Some(Instant::now());
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1120., 720.))),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            assert!(library.show(ctx, desktop).is_none());
+        });
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn tray_routes_leave_an_unseen_report_available_to_clear_in_settings() -> anyhow::Result<()> {
+        let profile = tempfile::tempdir()?;
+        let (desktop, mut library) = workspace_tests::four_transfers(profile.path()).await?;
+        let ctx = Context::default();
+        library.loaded = true;
+        library.review_last_crash();
+        library.hidden_in_tray = true;
+        library.begin_crash_review(|| panic!("hidden manager"));
+        library.hidden_in_tray = false;
+        let _ = library.notices.lock().unwrap().bandwidth_result(Some("Test".into()));
+        library.tray_destination = Some(TrayDestination::Notifications);
+        for _ in 0..2 {
+            draw_manager(&ctx, &mut library, &desktop);
+            assert!(library.notices_visible && library.check_previous_crash);
+            assert!(library.yield_player_pin());
+        }
+        library.tray_destination = Some(TrayDestination::Limits);
+        draw_manager(&ctx, &mut library, &desktop);
+        assert!(library.tray_destination.is_none() && !library.notices_visible);
+        assert!(matches!(library.dialog, Some(Dialog::Settings(_))));
+        assert!(library.manager_has_destination() && library.yield_player_pin());
+        assert!(library.check_previous_crash && library.crash_review.is_none());
+        // Settings checks installation with its own editor out of the slot.
+        library.dialog = None;
+        assert!(library.install_block(false).is_none());
+        // The recorder, not the window, owns the incident until this read.
+        // Simulate the empty recorder after Clear logs without touching global diagnostics.
+        library.begin_crash_review(|| None);
+        assert!(!library.check_previous_crash && !library.reviewing_crash());
+        assert!(!library.yield_player_pin());
+        desktop.engine.stop().await;
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn limits_waits_for_a_review_already_on_screen() -> anyhow::Result<()> {
+        let profile = tempfile::tempdir()?;
+        let (desktop, mut library) = workspace_tests::four_transfers(profile.path()).await?;
+        let ctx = Context::default();
+        library.review_last_crash();
+        library.begin_crash_review(|| Some(crate::diagnostics::crash::fixture()));
+        library.tray_destination = Some(TrayDestination::Limits);
+        draw_manager(&ctx, &mut library, &desktop);
+        assert!(library.reviewing_crash() && library.dialog.is_none());
+        assert_eq!(library.tray_destination, Some(TrayDestination::Limits));
+        library.crash_review = None;
+        draw_manager(&ctx, &mut library, &desktop);
+        assert!(library.tray_destination.is_none());
+        assert!(matches!(library.dialog, Some(Dialog::Settings(_))));
+        desktop.engine.stop().await;
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_last_hidden_frame_does_not_claim_consent_after_quit() {
+        let mut library = LibraryUi::new();
+        library.review_last_crash();
+        library.hidden_in_tray = true;
+        library.begin_crash_review(|| panic!("hidden manager"));
+        library.hidden_in_tray = false;
+        library.defer_unseen_crash();
+        library.begin_crash_review(|| panic!("the user quit without opening the library"));
+        assert!(!library.reviewing_crash());
+    }
+
+    #[test]
+    fn only_a_visible_library_can_claim_a_previous_incident() {
+        let mut library = LibraryUi::new();
+        library.loaded = true;
+        library.hidden_in_tray = true;
+        library.review_last_crash();
+        library.begin_crash_review(|| panic!("tray startup consumed the incident"));
+        assert!(library.install_block(false).is_none());
+        library.hidden_in_tray = false;
+        library.busy = true;
+        library.begin_crash_review(|| panic!("still busy importing"));
+        library.busy = false;
+        library.begin_crash_review(|| Some(crate::diagnostics::crash::fixture()));
+        assert!(library.reviewing_crash());
+        assert!(!library.library_active());
+        assert!(library.install_block(false).is_some());
+        library.crash_review = None;
+        library.begin_crash_review(|| panic!("reviewed twice"));
+        assert!(library.library_active());
+        assert!(library.install_block(false).is_none());
+    }
+
     #[test]
     fn only_explicit_actions_can_submit_or_retry_one_incident() {
         let mut review = Review::new(crate::diagnostics::crash::fixture());
@@ -221,6 +331,7 @@ mod tests {
         });
         review.poll();
         assert!(matches!(review.delivery, Delivery::Sent));
+        assert!(!review.blocks_install());
         review.send(|_, _| panic!("already submitted"));
     }
 }

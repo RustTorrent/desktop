@@ -612,7 +612,7 @@ RustTorrent guarda en este equipo la hora UTC, la versión y un código por inci
 Los nombres de archivo, las carpetas, los enlaces y las direcciones IP quedan fuera del registro.	File names, folders, links and IP addresses are excluded from the log.
 Al llegar a 256 KiB, se conserva la copia anterior en debug.1.log.	At 256 KiB, the previous log is kept as debug.1.log.
 ¿Borrar el historial de este equipo?	Clear the log history on this device?
-Se vaciará debug.log y se eliminará su copia anterior. Los fallos futuros seguirán registrándose.	This empties debug.log and deletes its previous copy. Future errors will still be recorded.
+Se vaciará debug.log y se borrarán su copia anterior y cualquier informe de fallo pendiente de revisión. Los fallos futuros seguirán registrándose.	This clears debug.log and deletes its previous copy and any crash report awaiting review. Future errors will still be recorded.
 No se pudo abrir la carpeta. Comprueba los permisos del perfil y vuelve a intentarlo.	The folder could not be opened. Check your profile permissions and try again.
 No se pudo borrar el historial completo. Cierra los archivos de registro abiertos y comprueba los permisos del perfil.	The log history could not be fully cleared. Close any open log files and check your profile permissions.
 Abrir carpeta de registros	Open log folder
@@ -1221,6 +1221,6 @@ Copiar referencia	Copy reference
 Copiada	Copied
 No se pudo confirmar el envío. Puedes reintentarlo con la misma referencia.	Delivery could not be confirmed. You can retry with the same reference.
 Enviando el informe…	Sending report…
-El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. El informe se conserva durante 30 días.	Sending is optional. The report excludes file names, paths, peer addresses and logs. We keep it for 30 days.
+El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. Conservamos el informe hasta 30 días.	Sending is optional. The report excludes file names, paths, peer addresses and logs. We keep it for up to 30 days.
 Reintentar envío	Retry sending
 Enviar informe	Send report

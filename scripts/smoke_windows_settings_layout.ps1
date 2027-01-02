@@ -1,6 +1,6 @@
 # Measure and photograph the actual detached editor on an isolated Windows desktop.
 param([string]$Application, [string]$Work, [string]$Language, [string]$Theme, [switch]$DisposableClipboard,
-      [switch]$ConnectionOnly, [switch]$Quick)
+      [switch]$ConnectionOnly, [switch]$Quick, [switch]$Alignment)
 $ErrorActionPreference = 'Stop'
 $layoutName = 'startup'
 function Write-SettingsStep([string]$description) {
@@ -86,8 +86,24 @@ public static class SettingsInk {
                 if (a.GetPixel(x, y).ToArgb() != b.GetPixel(x, y).ToArgb()) return false;
         return true;
     }
+
+    public static bool Solid(Bitmap image, int left, int right, int top, int bottom, int color) {
+        if (left < 0 || top < 0 || right > image.Width || bottom > image.Height ||
+            left >= right || top >= bottom) return false;
+        for (int y = top; y < bottom; y++)
+            for (int x = left; x < right; x++)
+                if (image.GetPixel(x, y).ToArgb() != color) return false;
+        return true;
+    }
 }
 '@
+
+function Test-RowGutters($image, $row, [int]$page) {
+    # Check all eight pixels on both sides. Different fill colours alone
+    # cannot tell whether a highlight touches the sidebar or the scroll track.
+    return [SettingsInk]::Solid($image, $row.left - 8, $row.left, $row.top, $row.bottom, $page) -and
+           [SettingsInk]::Solid($image, $row.right, $row.right + 8, $row.top, $row.bottom, $page)
+}
 
 function Measure-RowInk($image, $row, [switch]$WithTextGap) {
     # Leave the rounded focus outline out of the ink profile.
@@ -147,15 +163,14 @@ function Measure-ScheduleHeaderInk($image, $row) {
     return $ink
 }
 
-function Measure-ScheduleInk($image, $row, $panel) {
+function Measure-ScheduleInk($image, $row, $dividers) {
     $ink = Measure-ScheduleHeaderInk $image $row
     $ink.preview = @{lines=@()}
     $right = [int]$row.right - 5
     $background = $image.GetPixel([int]$row.left + 5, [int]$row.bottom + 2)
-    # Measure the preview's two columns independently of the fine vertical rule.
-    # Start before the first glyph so a missing or undersized indent remains visible.
-    $details = [SettingsInk]::TextLines($image, $ink.caption.left + 5, $right, [int]$row.bottom + 1,
-                                       [int]$panel.bottom - 1, $background)
+    # Read both columns from the same leading edge as the schedule title.
+    $details = [SettingsInk]::TextLines($image, [int]$row.left + 3, $right, [int]$row.bottom + 1,
+                                       [int]$dividers.bottom - 1, $background)
     foreach ($line in $details) {
         $runs = [SettingsInk]::TextRuns($image, $line, $background)
         $paint = @{top=$line.Top; bottom=$line.Bottom; left=$runs[0].Left; right=$runs[-1].Right}
@@ -166,8 +181,7 @@ function Measure-ScheduleInk($image, $row, $panel) {
         $ink.preview.lines += $paint
     }
     if ($details.Length -ge 2) {
-        # Check continuity between the centres of the first and last text lines.
-        # Font descenders can extend beyond the nominal height of the rule.
+        # A continuous line here is the obsolete vertical accent.
         $first = $details[0].Top + [int]($details[0].Height / 2)
         $last = $details[-1].Top + [int]($details[-1].Height / 2) + 1
         $rule = @(for ($x = $ink.caption.left - 3; $x -le $ink.caption.left + 3; $x++) {
@@ -240,35 +254,42 @@ function Measure-WindowsViewport($image, $items) {
              top=[Math]::Max($header + 1, $top - 3); bottom=[Math]::Min($footer, $bottom + 3)}
 }
 
-function Measure-SchedulePanel($image, $row) {
-    # The quiet band outside the interactive header remains visible on hover
-    # and focus. Follow it to the inside of the four painted borders.
-    $x = [int]$row.left - 4
-    $y = [int](($row.top + $row.bottom) / 2)
+function Measure-Divider($image, [int]$x, [int]$y, [int]$page) {
     $fill = $image.GetPixel($x, $y).ToArgb()
     $left = $x
-    $right = [int]$row.right + 4
+    $right = $x
     while ($left -gt 0 -and $image.GetPixel($left - 1, $y).ToArgb() -eq $fill) { $left-- }
     while ($right -lt $image.Width -and $image.GetPixel($right, $y).ToArgb() -eq $fill) { $right++ }
-    if ($left -lt 3 -or $right + 2 -ge $image.Width) { throw 'Missing schedule panel border' }
-    # Rounded corners end earlier than the straight top and bottom edges.
-    $a = $left + 15
-    $b = $right - 15
-    $inside = [Drawing.Color]::FromArgb($fill)
-    # The focused header can also paint a continuous line across these samples.
-    $border = $image.GetPixel($left - 1, $y).ToArgb()
-    $top = Find-Separator $image $a $b $inside ([int]$row.top - 1) -1 24 $border
-    $bottom = Find-Separator $image $a $b $inside ([int]$row.bottom) 1 ($image.Height - $row.bottom) $border
-    return @{left=$left - 1; right=$right + 1; top=$top; bottom=$bottom + 1; fill=$fill
-             border=$border; page=$image.GetPixel($left - 3, $y).ToArgb()}
+    $single = [SettingsInk]::Solid($image, $left, $right, $y - 1, $y, $page) -and
+              [SettingsInk]::Solid($image, $left, $right, $y + 1, $y + 2, $page)
+    return @{left=$left; right=$right; y=$y; single=$single}
 }
 
-function Get-StableFrame($anchorName, [int]$position = 0x0005000a) {
+function Measure-ScheduleDividers($image, $row) {
+    $a = [int]$row.left + 24
+    $b = [int]$row.right - 24
+    $middle = [int](($a + $b) / 2)
+    $background = $image.GetPixel([int]$row.left - 4, [int]$row.top + 6)
+    $page = $background.ToArgb()
+    $top = Find-Separator $image $a $b $background ([int]$row.top - 1) -1 24
+    $color = $image.GetPixel($middle, $top).ToArgb()
+    $last = Find-Separator $image $a $b $background ([int]$row.bottom) 1 ($image.Height - $row.bottom) $color
+    $group = @{left=$row.left; right=$row.right; top=$top; bottom=$last + 1}
+    # No enclosing box or tinted background. Check both strips between the
+    # dividers and the header and saved values, including the final seven pixels.
+    $plain = [SettingsInk]::Solid($image, $row.left, $row.right, $top + 1, $row.top, $page) -and
+             [SettingsInk]::Solid($image, $row.left, $row.right, $last - 7, $last, $page)
+    return @{top=$top; bottom=$last + 1; page=$page; plain=$plain; gutters=(Test-RowGutters $image $group $page)
+             first=(Measure-Divider $image $middle $top $page); last=(Measure-Divider $image $middle $last $page)}
+}
+
+function Get-StableFrame($anchorName, [int]$position = 0x0005000a, $Resting, $Region, $PendingName) {
     Write-SettingsStep "Capture settled frame at '$anchorName'"
     # UIA can advance a frame ahead of the compositor during a scroll or a popup
     # transition. Require two matching native images and matching control bounds.
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $lastStamp = ''
+    $pending = $null
     $hash = [Security.Cryptography.SHA256]::Create()
     try {
         while ($timer.Elapsed.TotalSeconds -lt 8) {
@@ -279,6 +300,15 @@ function Get-StableFrame($anchorName, [int]$position = 0x0005000a) {
             if (-not $anchor) { $lastStamp = ''; continue }
             $bounds = $anchor.Current.BoundingRectangle
             $bitmap = Get-WindowBitmap -IncludeCaption
+            # A busy compositor can repeat the old hover frame. Only start
+            # counting stable frames once the entire row has returned to idle.
+            if ($Resting -and -not [SettingsInk]::Matches($Resting, $bitmap, $Region.left, $Region.right,
+                                                         $Region.top, $Region.bottom)) {
+                if ($pending) { $pending.Dispose() }
+                $pending = $bitmap
+                $lastStamp = ''
+                continue
+            }
             $bytes = [IO.MemoryStream]::new()
             try {
                 $bitmap.Save($bytes, [Drawing.Imaging.ImageFormat]::Bmp)
@@ -289,8 +319,15 @@ function Get-StableFrame($anchorName, [int]$position = 0x0005000a) {
             $bitmap.Dispose()
             $lastStamp = $stamp
         }
+        if ($pending) {
+            $pending.Save((Join-Path $Work "$PendingName.png"), [Drawing.Imaging.ImageFormat]::Png)
+            throw "The row '$anchorName' did not return to its resting appearance within 8 seconds"
+        }
         throw "The settings page did not settle around '$anchorName'"
-    } finally { $hash.Dispose() }
+    } finally {
+        if ($pending) { $pending.Dispose() }
+        $hash.Dispose()
+    }
 }
 
 function Measure-Page($name) {
@@ -453,12 +490,11 @@ function Measure-SpeedProfile($size) {
             $span = @{left=$cards.download.left; right=$cards.upload.right; top=$cards.download.top; bottom=$cards.upload.bottom}
             $lastContent = $cards.upload
         }
-        # The speed fields sit directly on the page. Sample their gutter,
-        # including across the lateral edge of the separate schedule panel.
+        # The speed fields and the schedule share the same page background.
         $x = [int]$span.left - 6
         $y = [int](($items.speedProfile.top + $items.speedProfile.bottom) / 2)
         $color = $picture.GetPixel($x, $y).ToArgb()
-        for ($px = [int]$span.left - 27; $px -le $x; $px++) {
+        for ($px = [int]$span.left - 15; $px -le $x; $px++) {
             if ($picture.GetPixel($px, $y).ToArgb() -ne $color) { throw 'The speed profile is enclosed by an extra panel' }
         }
         $labelInk = @{}
@@ -483,9 +519,9 @@ function Measure-SpeedProfile($size) {
         finally { $detail.Dispose() }
         $a = [int]$span.left + 3
         $b = [int]$span.right - 3
-        $panelTop = Find-Separator $picture $a $b ($picture.GetPixel($x, $y)) ([int]$lastContent.bottom + 1) 1
+        $dividerTop = Find-Separator $picture $a $b ($picture.GetPixel($x, $y)) ([int]$lastContent.bottom + 1) 1
         return @{items=$items; threeColumns=$threeColumns; cards=$cards; fieldInk=$fieldInk; labelInk=$labelInk
-                 span=$span; fill=$color; panelGap=$panelTop - $lastContent.bottom; panelTop=$panelTop
+                 span=$span; fill=$color; dividerGap=$dividerTop - $lastContent.bottom; dividerTop=$dividerTop
                  units=@($units | Sort-Object { $_.left })}
     } finally { $picture.Dispose() }
 }
@@ -504,7 +540,7 @@ function Measure-RowChange($before, $after, $row) {
             $count++
         }
     }
-    if (-not $count) { throw 'The connection switch has no painted state change' }
+    if (-not $count) { throw 'The settings row has no painted state change' }
     return @{ left=$left; right=$right; top=$top; bottom=$bottom; pixels=$count }
 }
 
@@ -674,6 +710,8 @@ function Test-ExpandedSchedule($frame, $size) {
         try {
             $items.headerHoverEdge = Measure-RowChange $idle $hover $row
             $items.headerHoverInk = Measure-ScheduleHeaderInk $hover $row
+            $page = $idle.GetPixel([int]$row.left - 4, [int]$row.top + 6).ToArgb()
+            $items.headerHoverGutters = Test-RowGutters $hover $row $page
             $hover.Save((Join-Path $Work "$size-connection-expanded-hover.png"), [Drawing.Imaging.ImageFormat]::Png)
         } finally { $hover.Dispose() }
         Invoke-Modified 16 {
@@ -685,6 +723,7 @@ function Test-ExpandedSchedule($frame, $size) {
         try {
             $items.headerFocusEdge = Measure-RowChange $idle $focus $row
             $items.headerFocusInk = Measure-ScheduleHeaderInk $focus $row
+            $items.headerFocusGutters = Test-RowGutters $focus $row $page
             $focus.Save((Join-Path $Work "$size-connection-expanded-focus.png"), [Drawing.Imaging.ImageFormat]::Png)
         } finally { $focus.Dispose() }
     } finally { $idle.Dispose() }
@@ -727,9 +766,9 @@ function Test-ExpandedSchedule($frame, $size) {
         $bounds = (Field $labels.schedule).Current.BoundingRectangle
         $row = @{left=$bounds.Left - $frame.Left; right=$bounds.Right - $frame.Left
                  top=$bounds.Top - $frame.Top; bottom=$bounds.Bottom - $frame.Top}
-        $panel = Measure-SchedulePanel $picture $row
-        $items.overnight = @{row=$row; ink=(Measure-ScheduleInk $picture $row $panel)}
-        $crop = [Drawing.Rectangle]::FromLTRB($row.left - 4, $row.top - 4, $row.right + 4, $panel.bottom + 2)
+        $dividers = Measure-ScheduleDividers $picture $row
+        $items.overnight = @{row=$row; ink=(Measure-ScheduleInk $picture $row $dividers); dividers=$dividers}
+        $crop = [Drawing.Rectangle]::FromLTRB($row.left - 8, $dividers.top - 2, $row.right + 8, $dividers.bottom + 2)
         $detail = $picture.Clone($crop, $picture.PixelFormat)
         try { $detail.Save((Join-Path $Work 'compact-connection-overnight-detail.png'), [Drawing.Imaging.ImageFormat]::Png) }
         finally { $detail.Dispose() }
@@ -780,7 +819,10 @@ function Test-ConnectionHighlight($size) {
         $peerX = [int]($peer.Left + $peer.Width / 2 - $origin.X)
         $peerY = [int]($peer.Top + $peer.Height / 2 - $origin.Y)
         $peerHover = Get-ConnectionStateFrame $idle $peerRow (($peerY -shl 16) -bor $peerX)
-        try { $peerEdge = Measure-RowChange $idle $peerHover $peerRow }
+        try {
+            $peerEdge = Measure-RowChange $idle $peerHover $peerRow
+            $peerGutters = Test-RowGutters $peerHover $peerRow $profile.fill
+        }
         finally { $peerHover.Dispose() }
         if ($size -in 'compact-short', 'minimum') {
             (Field $labels.incoming).SetFocus()
@@ -802,26 +844,26 @@ function Test-ConnectionHighlight($size) {
             } finally { $peerFocus.Dispose() }
         }
         $middle = [int](($row.left + $row.right) / 2)
-        $panel = Measure-SchedulePanel $idle $row
-        $cropTop = [Math]::Max(0, $panel.top - 3)
-        $pageColor = $panel.page
+        $dividers = Measure-ScheduleDividers $idle $row
+        $cropTop = [Math]::Max(0, $dividers.top - 3)
+        $pageColor = $dividers.page
         $groupGap = 0
         for ($y = [int]$peerRow.top - 1; $y -ge $row.bottom; $y--) {
             if ($idle.GetPixel($middle, $y).ToArgb() -ne $pageColor) { break }
             $groupGap++
         }
-        $restInk = Measure-ScheduleInk $idle $row $panel
+        $restInk = Measure-ScheduleInk $idle $row $dividers
         $note = $restInk.caption.lines[1]
         $x = [int]($frame.Left - $origin.X + $note.left + 3)
         $y = [int]($frame.Top - $origin.Y + ($note.top + $note.bottom) / 2)
         $hover = Get-ConnectionStateFrame $idle $row (($y -shl 16) -bor $x)
         $hover.Save((Join-Path $Work "$size-connection-hover.png"), [Drawing.Imaging.ImageFormat]::Png)
-        $crop = [Drawing.Rectangle]::FromLTRB([int]$panel.left - 3, $cropTop, [int]$panel.right + 3, [int]$peerRow.top + 2)
+        $crop = [Drawing.Rectangle]::FromLTRB([int]$row.left - 8, $cropTop, [int]$row.right + 8, [int]$peerRow.top + 2)
         $detail = $hover.Clone($crop, $hover.PixelFormat)
         try { $detail.Save((Join-Path $Work "$size-connection-detail.png"), [Drawing.Imaging.ImageFormat]::Png) }
         finally { $detail.Dispose() }
         $highlight = Measure-RowChange $idle $hover $row
-        $ink = Measure-ScheduleInk $hover $row $panel
+        $ink = Measure-ScheduleInk $hover $row $dividers
         # Click the actual painted value on each line. The header should lose
         # hover on the way there; neither click should open the schedule editor.
         foreach ($line in $restInk.preview.lines) {
@@ -829,11 +871,11 @@ function Test-ConnectionHighlight($size) {
             $x = [int]($frame.Left - $origin.X + $line.valueLeft + 3)
             $y = [int]($frame.Top - $origin.Y + ($line.top + $line.bottom) / 2)
             $position = ($y -shl 16) -bor ($x -band 65535)
-            $outside = Get-StableFrame $labels.schedule $position
+            $outside = Get-StableFrame $labels.schedule $position -Resting $idle -Region $row -PendingName "$size-saved-value-hover"
             try {
-                if (-not [SettingsInk]::Matches($idle, $outside, $row.left, $row.right, $row.top, $panel.bottom)) {
+                if (-not [SettingsInk]::Matches($idle, $outside, $row.left, $row.right, $row.top, $dividers.bottom)) {
                     $outside.Save((Join-Path $Work "$size-saved-value-hover.png"), [Drawing.Imaging.ImageFormat]::Png)
-                    throw "Hovering a saved value at ($x,$y) changed the schedule (row $($row.top) to panel bottom $($panel.bottom))"
+                    throw "Hovering a saved value at ($x,$y) changed the schedule (row $($row.top) to end of schedule $($dividers.bottom))"
                 }
             } finally { $outside.Dispose() }
             if (-not [SmokeWindow]::PostMessage($windowHandle, 0x0201, [IntPtr]1, [IntPtr]$position) -or
@@ -862,14 +904,15 @@ function Test-ConnectionHighlight($size) {
         if ((Field $labels.schedule).Current.BoundingRectangle -ne $bounds) { throw 'The switch moved when focused' }
         if ((Named $labels.save).Current.IsEnabled) { throw 'Hover or focus changed the schedule setting' }
         foreach ($state in $hover, $focus) {
-            if (-not [SettingsInk]::Matches($idle, $state, $row.left, $row.right, ($row.bottom + 2), $panel.bottom)) {
+            if (-not [SettingsInk]::Matches($idle, $state, $row.left, $row.right, ($row.bottom + 2), $dividers.bottom)) {
                 throw 'The saved schedule preview changed when the header was hovered or focused'
             }
         }
         $result = @{ row=$row; ink=$ink; profile=$profile; hover=$highlight; focus=(Measure-RowChange $idle $focus $row)
-                     restInk=$restInk; focusInk=(Measure-ScheduleInk $focus $row $panel)
+                     restInk=$restInk; focusInk=(Measure-ScheduleInk $focus $row $dividers)
                      groupGap=$groupGap; peerRow=$peerRow; peerEdge=$peerEdge
-                     peerInk=$peerInk; schedulePanel=$panel
+                     peerInk=$peerInk; dividers=$dividers; peerGutters=$peerGutters
+                     hoverGutters=(Test-RowGutters $hover $row $pageColor); focusGutters=(Test-RowGutters $focus $row $pageColor)
                      fill=$background.ToArgb() }
         if ($size -in 'compact', 'compact-short', 'minimum') {
             $saveTop = (Named $labels.save).Current.BoundingRectangle.Top - $frame.Top
@@ -1037,6 +1080,162 @@ function Test-ConnectionFit($size) {
     return $samples
 }
 
+function Get-LeadingInk($picture, $box, [bool]$wholeRow) {
+    # Sample the left of each rendered line, well away from the switch and
+    # any focus outline. Include two pixels of the text's leading gutter.
+    $left = [int]$box.left + $(if ($wholeRow) { 4 } else { -2 })
+    $right = [Math]::Min([int]$box.right - $(if ($wholeRow) { 52 } else { 0 }), $left + 180)
+    $padding = if ($wholeRow) { 3 } else { 0 }
+    $top = [int]$box.top + $padding
+    $bottom = [int]$box.bottom - $padding
+    if ($top -lt 0 -or $bottom -gt $picture.Height -or $left -lt 0 -or $right -gt $picture.Width -or
+        $right -le $left -or $bottom -le $top) { return }
+    $background = $picture.GetPixel($left, $top)
+    $lines = [SettingsInk]::TextLines($picture, $left, $right, $top, $bottom, $background)
+    foreach ($line in $lines) {
+        if ($line.Height -lt 4) { continue }
+        $runs = [SettingsInk]::TextRuns($picture, $line, $background)
+        if ($runs.Length) { $runs[0].Left }
+    }
+}
+
+function Measure-Sidebar($picture, $frame) {
+    # The accessible row ends inside the sidebar. Scan the painted background
+    # outside the row, independently of the section title and all page fields.
+    $samples = @()
+    foreach ($key in 'appearance','connection','updates') {
+        $row = (Field $labels.$key).Current.BoundingRectangle
+        if (-not $row -or $row.IsEmpty) { throw "Missing sidebar row '$key'" }
+        $right = [int]($row.Right - $frame.Left)
+        $middle = [int](($row.Top + $row.Bottom) / 2 - $frame.Top)
+        $x = $right + 2
+        $fill = $picture.GetPixel($x, $middle).ToArgb()
+        while ($x -lt $right + 24 -and $picture.GetPixel($x, $middle).ToArgb() -eq $fill) { $x++ }
+        if ($x -ge $right + 24) { throw "Cannot locate the painted sidebar edge at '$key'" }
+        $samples += @{row=$key; hitRight=$right; right=$x; fill=$fill}
+    }
+    return $samples
+}
+
+function Measure-RowHover($idle, $frame, $row, $boundary, $name, $label) {
+    $origin = [SmokeWindow+Point]::new()
+    if (-not [SmokeWindow]::ClientToScreen($windowHandle, [ref]$origin)) { throw 'Missing settings origin' }
+    $middle = [int](($row.top + $row.bottom) / 2)
+    $x = [int]($frame.Left - $origin.X + ($row.left + $row.right) / 2)
+    $y = [int]($frame.Top - $origin.Y + $middle)
+    $page = $idle.GetPixel($boundary, $middle).ToArgb()
+    $hover = Get-ConnectionStateFrame $idle $row (($y -shl 16) -bor $x)
+    try {
+        $hover.Save((Join-Path $Work "$name-hover.png"), [Drawing.Imaging.ImageFormat]::Png)
+        # The gutter itself must not keep a row highlighted.
+        $outside = [int]($frame.Left - $origin.X + $boundary + 1)
+        $restored = Get-StableFrame $label (($y -shl 16) -bor $outside) -Resting $idle -Region $row -PendingName "$name-restored"
+        try {
+            $restored.Save((Join-Path $Work "$name-restored.png"), [Drawing.Imaging.ImageFormat]::Png)
+            $states = @(foreach ($bitmap in $idle, $hover, $restored) {
+                @{sidebar=$bitmap.GetPixel($boundary - 2, $middle).ToArgb()
+                  row=$bitmap.GetPixel([int]$row.left + 4, $middle).ToArgb()
+                  gutters=(Test-RowGutters $bitmap $row $page)}
+            })
+            return @{states=$states; page=$page; edge=(Measure-RowChange $idle $hover $row)}
+        } finally { $restored.Dispose() }
+    } finally { $hover.Dispose() }
+}
+
+function Measure-AlignmentPage([string]$page, [string]$layout) {
+    $keys = $labels.pages.$page
+    $name = "$layout-$page"
+    $compact = $layout.EndsWith('-compact')
+    $null = Wait-Until "content of $name" { Named $labels.($keys[0]) }
+    $picture = Get-StableFrame $labels.cancel
+    try {
+        $picture.Save((Join-Path $Work "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+        $frame = [SmokeWindow+Rect]::new()
+        $client = [SmokeWindow+Rect]::new()
+        if (-not [SmokeWindow]::GetWindowRect($windowHandle, [ref]$frame) -or
+            -not [SmokeWindow]::GetClientRect($windowHandle, [ref]$client)) { throw 'Missing settings frame' }
+        $footer = (Named $labels.cancel -Actionable).Current.BoundingRectangle.Top - $frame.Top
+        $items = @{}
+        $wanted = @{}
+        foreach ($key in $keys) { $wanted[$labels.$key] = $key }
+        if ($compact) {
+            $caption = if ($layout -eq 'attached-compact') { $labels.settings } else { $labels.section }
+            $wanted[$caption] = 'toolbar'
+        } else { $wanted[$labels.$page] = 'heading' }
+        foreach ($node in (Controls)) {
+            $text = Label $node
+            if (-not $text -or -not $wanted.ContainsKey($text)) { continue }
+            $key = $wanted[$text]
+            $wholeRow = $key -in $labels.wholeRows
+            $box = $node.Current.BoundingRectangle
+            if ($box.IsEmpty -or $box.Width -le 0 -or $box.Height -le 0) { continue }
+            # Labels and selectors share a name. Read the label, never the
+            # right-hand field or the matching button in the navigation rail.
+            if (-not $wholeRow -and -not ($key -eq 'toolbar' -and $layout -eq 'detached-compact') -and
+                $node.Current.IsKeyboardFocusable) { continue }
+            $bounds = @{left=$box.Left - $frame.Left; right=$box.Right - $frame.Left
+                        top=$box.Top - $frame.Top; bottom=$box.Bottom - $frame.Top}
+            if ($wholeRow -and $box.Width -lt 260) { continue }
+            if ($key -eq 'heading' -and $items.heading -and $bounds.left -lt $items.heading.left) { continue }
+            if ($key -ne 'toolbar') { $bounds.ink = @(Get-LeadingInk $picture $bounds $wholeRow) }
+            $items[$key] = $bounds
+        }
+        $sample = @{width=$picture.Width; height=$picture.Height; client=@($client.Right, $client.Bottom)
+                    footer=$footer; items=$items}
+        if (-not $compact) { $sample.sidebar = @(Measure-Sidebar $picture $frame) }
+        if (-not $compact -and $page -in 'Windows', 'connection') {
+            $key = if ($page -eq 'Windows') { 'close' } else { 'schedule' }
+            $sample.hover = Measure-RowHover $picture $frame $items.$key $sample.sidebar[0].right $name $labels.$key
+        }
+        if ($page -eq 'connection' -and $items.schedule -and
+            (-not $compact -or $items.schedule.bottom + 64 -lt $footer - 8)) {
+            $sample.dividers = Measure-ScheduleDividers $picture $items.schedule
+            $sample.scheduleInk = Measure-ScheduleInk $picture $items.schedule $sample.dividers
+        }
+        return $sample
+    } finally { $picture.Dispose() }
+}
+
+function Test-PageAlignment($measurements) {
+    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Application).ProductVersion
+    $labels | Add-Member -NotePropertyName runningVersion -NotePropertyValue "RustTorrent $version"
+    foreach ($layout in 'attached', 'attached-compact', 'detached', 'detached-compact') {
+        $script:layoutName = $layout
+        Write-SettingsStep "Prepare alignment for $layout"
+        if ($layout -eq 'detached') {
+            Invoke-Button $labels.detach
+            $script:windowHandle = Wait-Until 'detached settings' {
+                $h = [SmokeWindow]::FindTitle($app.Id, ($labels.settings + ' · RustTorrent'))
+                if ($h -ne [IntPtr]::Zero) { $h }
+            }
+        }
+        $frame = [SmokeWindow+Rect]::new()
+        $client = [SmokeWindow+Rect]::new()
+        if (-not [SmokeWindow]::GetWindowRect($windowHandle, [ref]$frame) -or
+            -not [SmokeWindow]::GetClientRect($windowHandle, [ref]$client)) { throw 'No editor to resize' }
+        $width, $height = switch ($layout) {
+            'attached' { 1120,720 }
+            'attached-compact' { 680,470 }
+            'detached' { 796,560 }
+            'detached-compact' { 510,470 }
+        }
+        $outerWidth = $width + $frame.Right - $frame.Left - $client.Right
+        $outerHeight = $height + $frame.Bottom - $frame.Top - $client.Bottom
+        if (-not [SmokeWindow]::MoveWindow($windowHandle, 24, 28, $outerWidth, $outerHeight, $true)) {
+            throw "Cannot resize $layout editor"
+        }
+        $null = Wait-Until "navigation at $layout size" {
+            if ($layout.EndsWith('-compact')) { Field $labels.section } else { Named $labels.updates -Actionable }
+        }
+        $measurements[$layout] = @{}
+        foreach ($page in $labels.pages.psobject.Properties.Name) {
+            Open-Section $labels.$page
+            $measurements[$layout][$page] = Measure-AlignmentPage $page $layout
+        }
+    }
+    Invoke-Button $labels.cancel
+}
+
 function Open-Section($name) {
     Write-SettingsStep "Open settings section '$name'"
     $compact = Field $labels.section
@@ -1062,10 +1261,12 @@ function Test-ConnectionSearch {
         $r = (Field $label).Current.BoundingRectangle
         $row = @{left=$r.Left - $frame.Left; right=$r.Right - $frame.Left; top=$r.Top - $frame.Top; bottom=$r.Bottom - $frame.Top}
         $ink = Measure-RowInk $picture $row
+        $page = $picture.GetPixel([int]$row.left - 4, [int]$row.top + 6).ToArgb()
+        $gutters = Test-RowGutters $picture $row $page
         $picture.Save((Join-Path $Work 'compact-connection-search.png'), [Drawing.Imaging.ImageFormat]::Png)
     } finally { $picture.Dispose() }
     Test-SearchReturn 'dht' $label $labels.incoming
-    return @{row=$row; ink=$ink}
+    return @{row=$row; ink=$ink; gutters=$gutters}
 }
 
 function Test-SearchReturn($query, $result, $setting) {
@@ -1472,6 +1673,12 @@ function Scroll-Page([int]$direction, [int]$ticks = 8) {
     # Alternate coordinates so winit registers a fresh move before each wheel tick.
     [void][SmokeWindow]::PostMessage($windowHandle, 0x86, [IntPtr]1, [IntPtr]::Zero)
     [void][SmokeWindow]::PostMessage($windowHandle, 7, [IntPtr]::Zero, [IntPtr]::Zero)
+    if ($ticks -eq 1) {
+        # Give winit a pointer location inside the viewport on the preceding
+        # frame, as it would have before a physical mouse wheel event.
+        [void][SmokeWindow]::PostMessage($windowHandle, 0x0200, [IntPtr]::Zero, [IntPtr]($clientPosition + 1))
+        Start-Sleep -Milliseconds 100
+    }
     for ($step = 0; $step -lt $ticks; $step++) {
         [void][SmokeWindow]::PostMessage($windowHandle, 0x0200, [IntPtr]::Zero, [IntPtr]($clientPosition + $step % 2))
         [void][SmokeWindow]::PostMessage($windowHandle, 0x020A, [IntPtr](($direction * 120) -shl 16), [IntPtr]$screenPosition)
@@ -1505,6 +1712,13 @@ try {
     $start.FileName = $Application
     $start.WorkingDirectory = Split-Path -LiteralPath $Application
     $start.UseShellExecute = $false
+    if ($Alignment) {
+        foreach ($name in @($start.EnvironmentVariables.Keys)) {
+            if ($name -like 'RUSTTORRENT_*') { $start.EnvironmentVariables.Remove($name) }
+        }
+        $start.EnvironmentVariables['RUSTTORRENT_DISABLE_USAGE'] = '1'
+        $start.EnvironmentVariables['RUSTTORRENT_QA'] = '1'
+    }
     $start.EnvironmentVariables['RUSTTORRENT_DATA_DIR'] = $profileDir.FullName
     $app = [Diagnostics.Process]::Start($start)
     $windowHandle = Wait-Until 'library' {
@@ -1516,6 +1730,11 @@ try {
     Write-SettingsStep 'Open settings from the manager'
     Invoke-Button $labels.settings
     $null = Wait-Until 'search in the attached settings dialog' { Field $labels.search }
+    if ($Alignment) {
+        $measurements = [ordered]@{}
+        Test-PageAlignment $measurements
+        exit 0
+    }
     if (-not ($ConnectionOnly -or $Quick)) {
         # A delayed WM_CHAR burst can lose its prefix when winit finishes
         # the preceding keystroke. Verify each ordinary key as it arrives.
@@ -1595,6 +1814,15 @@ try {
             Open-Section 'Windows'
             $null = Wait-Until 'return to Windows settings' { Named $labels.close }
             continue
+        }
+        if ($size -eq 'minimum') {
+            # On an isolated desktop the resized window can still be inactive.
+            # Establish keyboard focus before the reference capture. The check
+            # then measures one wheel tick, independently of window activation.
+            (Field $labels.close).SetFocus()
+            $null = Wait-Until 'first Windows switch focused before wheel' {
+                (Field $labels.close).Current.HasKeyboardFocus
+            }
         }
         $measurements["$size-top"] = Measure-Page "$size-top"
         if ($size -eq 'minimum') {

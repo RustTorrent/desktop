@@ -614,7 +614,7 @@ RustTorrent guarda en este equipo la hora UTC, la versión y un código por inci
 Los nombres de archivo, las carpetas, los enlaces y las direcciones IP quedan fuera del registro.	Les noms de fichiers, les dossiers, les liens et les adresses IP sont exclus du journal.
 Al llegar a 256 KiB, se conserva la copia anterior en debug.1.log.	À 256 Kio, la version précédente du journal est conservée dans debug.1.log.
 ¿Borrar el historial de este equipo?	Effacer l’historique de cet appareil ?
-Se vaciará debug.log y se eliminará su copia anterior. Los fallos futuros seguirán registrándose.	Le fichier debug.log sera vidé et sa copie précédente supprimée. Les nouvelles erreurs seront toujours enregistrées.
+Se vaciará debug.log y se borrarán su copia anterior y cualquier informe de fallo pendiente de revisión. Los fallos futuros seguirán registrándose.	Le fichier debug.log sera vidé. Sa copie précédente et tout rapport de plantage en attente de révision seront supprimés. Les nouvelles erreurs seront toujours enregistrées.
 No se pudo abrir la carpeta. Comprueba los permisos del perfil y vuelve a intentarlo.	Impossible d’ouvrir le dossier. Vérifiez les autorisations du profil et réessayez.
 No se pudo borrar el historial completo. Cierra los archivos de registro abiertos y comprueba los permisos del perfil.	L’historique n’a pas pu être entièrement effacé. Fermez les journaux ouverts et vérifiez les autorisations du profil.
 Abrir carpeta de registros	Ouvrir le dossier des journaux
@@ -1221,6 +1221,6 @@ Copiar referencia	Copier la référence
 Copiada	Copiée
 No se pudo confirmar el envío. Puedes reintentarlo con la misma referencia.	L’envoi n’a pas pu être confirmé. Vous pouvez réessayer avec la même référence.
 Enviando el informe…	Envoi du rapport…
-El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. El informe se conserva durante 30 días.	L’envoi est facultatif. Le rapport ne contient ni noms de fichiers, ni chemins, ni adresses de pairs, ni journaux. Il est conservé 30 jours.
+El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. Conservamos el informe hasta 30 días.	L’envoi est facultatif. Le rapport ne contient ni noms de fichiers, ni chemins, ni adresses de pairs, ni journaux. Il est conservé au maximum 30 jours.
 Reintentar envío	Réessayer
 Enviar informe	Envoyer le rapport

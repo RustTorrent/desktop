@@ -54,7 +54,13 @@ public static class SmokeWindow {
             if ((processId == 0 || owner == processId) && (!visibleOnly || IsWindowVisible(window))) {
                 var name = new StringBuilder(128);
                 GetWindowText(window, name, name.Capacity);
-                if (name.ToString() == title) { found = window; return false; }
+                // Earlier installers use the bare name. Only the library gains a version.
+                string caption = name.ToString();
+                if (caption == title || (title == "RustTorrent" && System.Text.RegularExpressions.Regex.IsMatch(
+                    caption, @"^RustTorrent \u00B7 v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?\z"))) {
+                    found = window;
+                    return false;
+                }
             }
             return true;
         }, IntPtr.Zero);

@@ -24,6 +24,16 @@ pub(in crate::library_ui::dialogs) fn page(
         })
         .inner;
     focus_match(&toggle, target == Some(USAGE));
+    super::rows::content(ui, |ui| private_log(ui, profile, action, target, origin));
+}
+
+fn private_log(
+    ui: &mut Ui,
+    profile: &Path,
+    action: &mut LogAction,
+    target: Option<&str>,
+    origin: Option<&url::Url>,
+) {
     if let Some(origin) = origin {
         ui.weak(tf("El servidor {0} recibe el tipo de evento y ve la IP de conexión. Las solicitudes no incluyen identificadores, torrents ni rutas de archivos.", &[&origin.origin().ascii_serialization()]));
     }
@@ -48,7 +58,7 @@ pub(in crate::library_ui::dialogs) fn page(
     }
     if let LogAction::Confirm { first_frame } = *action {
         ui.strong(tr("¿Borrar el historial de este equipo?"));
-        ui.label(tr("Se vaciará debug.log y se eliminará su copia anterior. Los fallos futuros seguirán registrándose."));
+        ui.label(tr("Se vaciará debug.log y se borrarán su copia anterior y cualquier informe de fallo pendiente de revisión. Los fallos futuros seguirán registrándose."));
         *action = LogAction::Confirm { first_frame: false };
         ui.horizontal_wrapped(|ui| {
             let keep = ui.add(button("Conservar registros"));

@@ -4,7 +4,7 @@ use crate::{
 };
 use eframe::egui::Ui;
 
-use super::{choice_row, choice_row_with_hint, focus_match, rows::switch_with_hint, setting_option};
+use super::{rows, choice_row, choice_row_with_hint, focus_match, rows::switch_with_hint, setting_option};
 
 pub(super) const FIELDS: &[&str] = &[
     "Salto corto",
@@ -38,7 +38,7 @@ pub(in crate::library_ui::dialogs) fn page(
             }
         },
     );
-    ui.separator();
+    rows::divider(ui);
     choice_row(
         ui,
         tr("Al reabrir un archivo"),
@@ -50,7 +50,7 @@ pub(in crate::library_ui::dialogs) fn page(
             }
         },
     );
-    ui.separator();
+    rows::divider(ui);
     let framing = if options.fill {
         tr("Llenar y recortar")
     } else {
@@ -66,7 +66,7 @@ pub(in crate::library_ui::dialogs) fn page(
             setting_option(ui, &mut options.fill, true, tr("Llenar y recortar"));
         },
     );
-    ui.separator();
+    rows::divider(ui);
     let autoplay = switch_with_hint(
         ui,
         &mut options.autoplay,
@@ -76,7 +76,7 @@ pub(in crate::library_ui::dialogs) fn page(
     focus_match(&autoplay, target == Some("Reproducir el siguiente"));
     #[cfg(windows)]
     {
-        ui.separator();
+        rows::divider(ui);
         let screen = switch_with_hint(
             ui,
             &mut options.keep_screen_on,

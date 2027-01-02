@@ -75,6 +75,53 @@ async fn private_tracker_recovery_keeps_the_reviewed_instance_when_selection_cha
 }
 
 #[tokio::test]
+async fn tracker_help_and_source_changes_align_with_the_checkbox_caption() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let (desktop, mut library) = crate::library_ui::workspace_tests::four_transfers(temp.path()).await?;
+    for private in [false, true] {
+        let id = desktop.engine.import_prepared(metainfo(private), None, vec![], true, None).await?.id;
+        library.rows = desktop.engine.list();
+        library.select(id);
+        library.share_selected(&desktop);
+        let Some(Dialog::Share(mut review)) = library.dialog.take() else { panic!("missing share editor") };
+        review.message = Some(SOURCES_CHANGED);
+        let hint = tr(if private {
+            "Este torrent privado necesita sus trackers. Las direcciones pueden contener una clave de acceso personal."
+        } else {
+            "Las direcciones completas de los trackers pueden contener una clave de acceso personal."
+        });
+        for width in [390., 520., 680.] {
+            for scale in [1., 1.25, 1.5, 2.] {
+                let ctx = Context::default();
+                let mut input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 350.))),
+                    ..Default::default()
+                };
+                input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                let frame = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().frame(Frame::NONE.inner_margin(15)).show(ctx, |ui| {
+                        review.controls(ui, true, false);
+                    });
+                });
+                let left = |label: &str| frame.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        assert!(!text.galley.elided && shape.clip_rect.contains_rect(text.visual_bounding_rect()));
+                        Some((text.pos.x * scale).round())
+                    }
+                    _ => None,
+                }).unwrap_or_else(|| panic!("missing painted label: {label}"));
+                let caption = left(tr("Incluir direcciones de trackers"));
+                for label in [hint, tr(SOURCES_CHANGED)] {
+                    assert!((left(label) - caption).abs() <= 1., "{width} at {scale}x: {label}");
+                }
+            }
+        }
+    }
+    desktop.engine.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn share_receipts_and_consent_leave_all_three_actions_in_place() -> anyhow::Result<()> {
     let temp = tempfile::tempdir()?;
     let (desktop, mut library) = crate::library_ui::workspace_tests::four_transfers(temp.path()).await?;

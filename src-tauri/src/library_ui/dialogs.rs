@@ -439,7 +439,9 @@ impl LibraryUi {
         if self.detached_file.is_some() || self.watch.is_some() || self.play_after_selection.is_some() {
             return Some(InstallBlock::Player);
         }
-        if self.dialog.is_some() || !self.native_editors.is_empty() || self.crash_review.is_some() {
+        if self.dialog.is_some() || !self.native_editors.is_empty()
+            || self.crash_review.as_ref().is_some_and(|review| review.blocks_install())
+        {
             return Some(InstallBlock::Editor);
         }
         if self.shell_delivery_pending || !self.queue.is_empty() || !self.magnet_batches.is_empty() {
