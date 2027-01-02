@@ -42,8 +42,9 @@ jobs:
         run: >-
           cargo test --locked --release -p rusttorrent --bin rusttorrent --
           update_preparation:: update_recovery:: updates::freshness
-          update_handoff:: crash_review:: diagnostics::crash::
+          update_handoff:: crash_review:: diagnostics::crash:: tray_only_exits_preserve newer_exception_supersedes
           update_title_version library_caption_identifies offline_notes_expand
+          a_queued_destination_reaches_the_first_restored_frame_once
           --test-threads=1
 
       - name: Test library file search, paging and keyboard focus
@@ -56,7 +57,7 @@ jobs:
         timeout-minutes: 3
         run: |
           cargo test --locked --release -p rusttorrent --test piece_tracker
-          cargo test --locked --release -p rusttorrent --bin rusttorrent -- engine::priority_tests::stalled_peer_ engine::priority_tests::a_blocked_reader_changes_peer_ --test-threads=1
+          cargo test --locked --release -p rusttorrent --bin rusttorrent -- engine::priority_tests::stalled_peer_ engine::priority_tests::a_blocked_reader_changes_peer_ closing_a_probe_wakes_an_idle_peer only_a_restored_live_reader watch::reading:: --test-threads=1
 
       - name: Check MP4 headers, short ranges and playback priorities with a local peer
         timeout-minutes: 3

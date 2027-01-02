@@ -1,5 +1,26 @@
 # RustTorrent changelog
 
+## 0.214.0 — 2027-01-02
+
+### Video playback
+
+- Resume the original video request when the player finishes a short read elsewhere in the file. A peer that can help wakes immediately, even if the original request is still waiting for its first bytes.
+- Watch the first gap in the next 512 KiB of a playing video. After two seconds without a reply to a request already sent, another peer can supply the missing blocks. RustTorrent still verifies each piece before playing it.
+- If playback resumes and stalls again within 30 seconds, aim to buffer five seconds instead of two and a half. The player measures that interval from the last buffer delivery. Available data, file boundaries and byte limits still apply.
+
+### Crash reports
+
+- Starting in the Windows notification area keeps the most recent unseen report available for up to seven days after the crash, including across a clean exit. Opening speed limits or notifications from the tray still goes to the selected window first.
+- Review the report in the library and choose **Send report** or **Cancel**. Closing the prompt also discards it. RustTorrent never sends a report automatically.
+- **Settings → Diagnostics → Clear logs…** now explains that it also removes a report awaiting review. **Keep logs** preserves both the history and the report.
+
+### Settings and folders
+
+- Align headings, controls and search results across all eight Settings pages. A clear gap separates highlighted rows from the sidebar. The saved schedule and weekday editor follow the same columns as the speed fields.
+- Give folder paths the available width beside their actions. Align the tracker explanation with its checkbox label when sharing a transfer.
+
+[Windows download and installer verification](https://rusttorrent.com/download/) · [Release history](https://rusttorrent.com/releases/#build-0-214-0)
+
 ## 0.213.0 — 2027-01-02
 
 ### Background updates for Windows x64

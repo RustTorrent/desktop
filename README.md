@@ -169,9 +169,15 @@ If the originals change, select the source again and create a new `.torrent`. If
 
 Peers and trackers can see your IP address. RustTorrent starts outbound connections by default and can upload pieces over those connections. A magnet without trackers may need **Settings → Connection → Accept incoming connections and use DHT**. Restart the app after changing that setting.
 
+### Repeated pauses during playback
+
+RustTorrent watches the first missing piece in the next 512 KiB after a successful read. A second peer with that piece can help when the first one stops responding. A speed limit that delays a request does not count as a network stall. When the player returns from a short read elsewhere in the file, peers can help the original read straight away.
+
+After a long wait, the player measures the next 30 seconds from the last buffer delivery. If the picture advances and then stalls again during that time, the target grows from 2.5 to 5 seconds of playback. File boundaries, available data and the buffer limit can reduce the amount actually held.
+
 ### Review a crash report
 
-If RustTorrent detects a crash, the next time you open the library you can review a report. Choose **Send report** to share that incident or **Cancel** to discard it. Closing the prompt or pressing Escape also discards it. Usage statistics are a separate preference. A failed submission waits for you to choose whether to retry.
+If RustTorrent detects a crash, the next time you open the library you can review a report. If Windows starts RustTorrent in the tray, the review waits for the library to open. A clean exit before that point keeps one unseen incident for up to seven days from the original failure. Choose **Send report** to share that incident or **Cancel** to discard it. Closing the prompt or pressing Escape also discards it. Usage statistics are a separate preference. A failed submission waits for you to choose whether to retry.
 
 The preview lists the affected version, operating system and architecture, failure type, component, approximate time in the app, a failure code and a random reference. A code may be unavailable for a native exception. Keep the reference if you contact support. It identifies one report and cannot be used to connect to your computer.
 
@@ -179,7 +185,7 @@ RustTorrent excludes file names, paths, peer addresses, torrent links, logs, mem
 
 ### Local diagnostics
 
-To investigate a problem, open **Settings → Diagnostics → Open log folder**. The local `debug.log` records incident categories and times. When reporting a problem, include the application version, Windows version and steps to reproduce it. Remove personal paths, peer addresses, magnet links and private tracker URLs from screenshots and reports.
+To investigate a problem, open **Settings → Diagnostics → Open log folder**. The local `debug.log` records incident categories and times. **Clear logs…** also removes the previous log and any crash report awaiting review on this computer. Choose **Keep logs** to leave them in place. When reporting a problem, include the application version, Windows version and steps to reproduce it. Remove personal paths, peer addresses, magnet links and private tracker URLs from screenshots and reports.
 
 ### Usage statistics
 
