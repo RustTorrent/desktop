@@ -1363,7 +1363,8 @@ impl PeerHandler {
 
                 // Release all pieces owned by this peer (fixes the bug where pieces
                 // could be in both queue_pieces AND inflight_pieces after peer death)
-                let released = g.get_pieces_mut()?.release_pieces_owned_by(self.addr);
+                let departure = g.get_pieces_mut()?.release_pieces_owned_by(self.addr);
+                let released = departure.released;
                 if released > 0 {
                     trace!(
                         "peer dead, released {} in-flight pieces back to queue",
@@ -1382,7 +1383,7 @@ impl PeerHandler {
                     );
                 }
 
-                if released > 0 || had_inflight {
+                if released > 0 || departure.retry_changed || had_inflight {
                     self.state.new_pieces_notify.notify_waiters();
                 }
             }

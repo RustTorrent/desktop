@@ -1,5 +1,14 @@
 # RustTorrent changelog
 
+## 0.212.0 — 2027-01-02
+
+### Continue downloading after a peer disconnects on Windows x64
+
+- Keep blocks already written for selected files when a connection closes. The next available peer can supply just the gaps, even if several peers disconnect in succession. This works for ordinary downloads and the [video player](README.md#resume-a-scene-when-a-peer-stops-responding).
+- Ask again for blocks that never reached disk. Leave playback, sharing and verified progress on hold for that piece until its checksum passes.
+- If a piece assembled from several sources fails verification, request the entire piece from one peer. If that peer disconnects during the retry, the next attempt also starts from scratch.
+- Discard the record of an interrupted piece when pausing the torrent or removing the piece from the file selection. Completed, verified pieces retain their usual state.
+
 ## 0.211.0 — 2027-01-02
 
 ### Resume a partly received piece on Windows x64

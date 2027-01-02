@@ -12,6 +12,8 @@ This document describes the shared state used during live torrent downloading an
 pub struct PieceTracker {
     chunks: ChunkTracker,
     active: HashMap<ValidPieceIndex, ActivePiece>,
+    interrupted: HashMap<ValidPieceIndex, Instant>,
+    single_source: HashSet<ValidPieceIndex>,
 }
 
 enum ActivePiece {
@@ -23,7 +25,7 @@ pub struct InflightPiece {
     pub peer: PeerHandle,     // Which peer "owns" this piece
     pub started: Instant,     // When this owner reserved the piece
     progress: Mutex<BlockProgress>, // Sent requests, accepted replies and pending writes
-    previous: Option<PeerHandle>, // Last displaced owner, if any
+    previous: PreviousOwner, // Initial, displaced peer, or disconnected
     inherited_start: Option<Instant>, // Start of a piece assembled from several peers
 }
 ```
@@ -147,9 +149,11 @@ IN_FLIGHT → QUEUED or NOT_NEEDED (for pieces owned by dead peer)
 
 2. `release_pieces_owned_by()`:
    - Removes `Downloading` entries owned by the disconnected peer
-   - For each removed piece, calls `chunks.mark_piece_broken_if_not_have(piece)`
-   - Clears the chunk flags and requeues each piece still selected
-   - Returns count of released pieces
+   - Requeues each selected piece and leaves pending hash checks alone.
+   - Preserves the start time of an interrupted download only when it has written blocks and can accept more than one source. Clears the block map for deselected pieces and single-source retries.
+   - Reports both released pieces and changes to retry eligibility. If the displaced source goes offline, wake idle peers even if the source owned no pieces. A new helper can take over once the current owner has stopped responding for the full interval.
+
+3. The next reservation consumes the saved time and starts with a fresh request timer. It skips written blocks and counts the result as a mixed piece. Only a successful hash check makes the data available. An interrupted piece loses this state when deselected or on pause. There is no partial-piece record in the persisted resume data.
 
 ### Checksum Failure or Storage Read Error
 

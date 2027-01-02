@@ -74,13 +74,29 @@ impl BlockProgress {
     }
 }
 
+// An unmeasured peer must not bounce a request back to the displaced
+// connection. Once that connection closes, another source may help, but
+// the current owner keeps its full progress timeout.
+#[derive(Debug, PartialEq, Eq)]
+enum PreviousOwner {
+    None,
+    Connected(PeerHandle),
+    Disconnected,
+}
+
+#[derive(Default)]
+pub(crate) struct PeerDeparture {
+    pub released: usize,
+    pub retry_changed: bool,
+}
+
 /// Tracks a piece currently being downloaded.
 #[derive(Debug)]
 pub struct InflightPiece {
     pub peer: PeerHandle,
     pub started: Instant,
     progress: Mutex<BlockProgress>,
-    previous: Option<PeerHandle>,
+    previous: PreviousOwner,
     // Keep total timing across a handoff without charging the last peer
     // for a piece that several sources contributed to.
     inherited_start: Option<Instant>,
@@ -103,7 +119,11 @@ impl InflightPiece {
 
     fn protected_interval(&self, clean_retry: bool) -> Duration {
         let progress = self.progress.lock().unwrap();
-        if clean_retry || self.previous.is_some() || progress.accepted_any {
+        if clean_retry
+            || self.previous != PreviousOwner::None
+            || self.inherited_start.is_some()
+            || progress.accepted_any
+        {
             // A quick peer cannot discard a good block or repeatedly restart
             // a single-source retry while new blocks are still coming in.
             progress.remaining()
@@ -118,7 +138,8 @@ impl InflightPiece {
             let delay = limit.saturating_sub(self.started.elapsed());
             return Some(delay.max(self.protected_interval(clean_retry)));
         }
-        self.previous.is_none().then(|| self.progress.lock().unwrap().remaining())
+        (!matches!(self.previous, PreviousOwner::Connected(_)))
+            .then(|| self.progress.lock().unwrap().remaining())
     }
 }
 
@@ -192,6 +213,9 @@ where
 pub struct PieceTracker {
     chunks: ChunkTracker,
     active: HashMap<ValidPieceIndex, ActivePiece>,
+    // A queued piece can still have blocks from a disconnected source.
+    // Keep only its original start time. The block map lives in ChunkTracker.
+    interrupted: HashMap<ValidPieceIndex, Instant>,
     // A failed checksum cannot identify which of several peers sent bad
     // bytes. Require a single source for that piece until a clean check.
     single_source: HashSet<ValidPieceIndex>,
@@ -205,6 +229,7 @@ impl PieceTracker {
         Self {
             chunks,
             active: HashMap::new(),
+            interrupted: HashMap::new(),
             single_source: HashSet::new(),
         }
     }
@@ -217,7 +242,7 @@ impl PieceTracker {
     /// A paused torrent cannot accept results from the old live state. Requeue
     /// both incomplete downloads and pieces still awaiting verification.
     pub fn into_chunks(mut self) -> ChunkTracker {
-        for piece in self.active.into_keys() {
+        for piece in self.active.into_keys().chain(self.interrupted.into_keys()) {
             self.chunks.mark_piece_broken_if_not_have(piece);
         }
         self.chunks
@@ -300,8 +325,8 @@ impl PieceTracker {
                 peer,
                 started: Instant::now(),
                 progress: Mutex::default(),
-                previous: None,
-                inherited_start: None,
+                previous: PreviousOwner::None,
+                inherited_start: self.interrupted.remove(&piece),
             }),
         );
         AcquireResult::Reserved(piece)
@@ -396,7 +421,7 @@ impl PieceTracker {
         }
         let old_peer = std::mem::replace(&mut info.peer, peer);
         info.started = Instant::now();
-        info.previous = Some(old_peer);
+        info.previous = PreviousOwner::Connected(old_peer);
         *progress = BlockProgress::default();
 
         Some(AcquireResult::Stolen {
@@ -452,21 +477,38 @@ impl PieceTracker {
     /// Release all pieces owned by a peer (on peer death).
     ///
     /// Moves all pieces owned by the peer from IN_FLIGHT back to QUEUED.
-    /// Returns the number of pieces released.
-    pub fn release_pieces_owned_by(&mut self, peer: PeerHandle) -> usize {
-        // Collect pieces to release (can't modify while iterating)
-        let pieces_to_release: Vec<_> = self
-            .active
-            .iter()
-            .filter_map(|(p, state)| (state.download()?.peer == peer).then_some(*p))
-            .collect();
+    /// A displaced source can leave without owning any work. Wake idle
+    /// helpers in that case too, so they can start tracking the deadline.
+    pub(crate) fn release_pieces_owned_by(&mut self, peer: PeerHandle) -> PeerDeparture {
+        let mut departure = PeerDeparture::default();
+        self.active.retain(|&piece, state| {
+            let ActivePiece::Downloading(owner) = state else {
+                return true;
+            };
+            if owner.peer != peer {
+                if owner.previous == PreviousOwner::Connected(peer) {
+                    owner.previous = PreviousOwner::Disconnected;
+                    departure.retry_changed = true;
+                }
+                return true;
+            }
+            departure.released += 1;
 
-        let count = pieces_to_release.len();
-        for piece in pieces_to_release {
-            self.active.remove(&piece);
-            self.chunks.mark_piece_broken_if_not_have(piece);
-        }
-        count
+            // Only completed disk writes set a bit. Requests still in transit
+            // or waiting for the disk semaphore must be sent again. A failed
+            // mixed checksum requires a whole piece from a single source.
+            if self.chunks.requeue_if_selected(piece)
+                && !self.single_source.contains(&piece)
+                && self.chunks.has_stored_chunks(piece)
+            {
+                self.interrupted
+                    .insert(piece, owner.inherited_start.unwrap_or(owner.started));
+            } else {
+                self.chunks.discard_partial_piece(piece);
+            }
+            false
+        });
+        departure
     }
 
     // === QUERIES ===
@@ -512,10 +554,19 @@ impl PieceTracker {
         file_infos: &FileInfos,
         new_only_files: &HashSet<usize>,
     ) -> anyhow::Result<crate::chunk_tracker::HaveNeededSelected> {
-        self.chunks
-            .update_only_files_with_active(file_infos, new_only_files, |piece| {
-                self.active.contains_key(&piece)
-            })
+        let selection = self.chunks.update_only_files_with_active(
+            file_infos,
+            new_only_files,
+            |piece| self.active.contains_key(&piece),
+        )?;
+        self.interrupted.retain(|&piece, _| {
+            if self.chunks.get_selected_pieces()[piece.get_usize()] {
+                return true;
+            }
+            self.chunks.discard_partial_piece(piece);
+            false
+        });
+        Ok(selection)
     }
 
     /// Flush the have pieces bitfield to disk.
@@ -816,8 +867,8 @@ mod tests {
         assert!(tracker.is_inflight(piece_b));
 
         // Peer A dies
-        let released = tracker.release_pieces_owned_by(peer_a);
-        assert_eq!(released, 2);
+        let departure = tracker.release_pieces_owned_by(peer_a);
+        assert_eq!(departure.released, 2);
         assert_eq!(tracker.inflight_count(), 1); // Only peer B's piece remains
 
         // Verify peer B's piece is still in-flight
@@ -1011,6 +1062,33 @@ mod tests {
     }
 
     #[test]
+    fn stalled_peer_disconnect_after_handoff_wakes_a_third_source_without_resetting_time() {
+        let (mut tracker, [piece, ..], files) = slow_stream();
+        tracker.take_over(piece, peer(2), &|_| true).unwrap();
+        let owner = tracker.get_inflight(piece).unwrap();
+        owner.request_sent(peer(2));
+        *owner.progress.lock().unwrap().waiting_since.as_mut().unwrap() -= Duration::from_secs(1);
+        let probe = |tracker: &mut PieceTracker| {
+            only_source_for_wait(tracker, &files, piece, peer(3), None, true)
+        };
+        assert!(matches!(probe(&mut tracker), AcquireResult::NoneAvailable));
+        assert!(!tracker.release_pieces_owned_by(peer(4)).retry_changed);
+        let departure = tracker.release_pieces_owned_by(peer(1));
+        assert_eq!(departure.released, 0);
+        assert!(departure.retry_changed);
+        assert!(tracker.owns_download(piece, peer(2)));
+        assert!(matches!(probe(&mut tracker),
+            AcquireResult::RetryAfter(delay) if delay <= Duration::from_secs(1) && !delay.is_zero()
+        ));
+        let owner = tracker.get_inflight(piece).unwrap();
+        *owner.progress.lock().unwrap().waiting_since.as_mut().unwrap() -= Duration::from_secs(1);
+        assert!(matches!(probe(&mut tracker),
+            AcquireResult::Stolen { from_peer, .. } if from_peer == peer(2)
+        ));
+        assert!(tracker.owns_download(piece, peer(3)));
+    }
+
+    #[test]
     fn stalled_peer_end_of_queue_keeps_the_shorter_measured_threshold() {
         let (mut tracker, [piece, ..], files) = slow_stream();
         let average = Some(Duration::from_secs(2));
@@ -1059,19 +1137,97 @@ mod tests {
         }
     }
 
-    #[test]
-    fn stalled_peer_pipelined_blocks_restart_only_on_progress_and_retry_cleanly() {
+    fn irregular_piece() -> (PieceTracker, ValidPieceIndex, FileInfos) {
         let mut files = make_test_file_infos(1);
         let size = 2 * CHUNK_SIZE + 11;
         files[0].len = u64::from(size);
         let lengths = Lengths::new(u64::from(size), 4 * CHUNK_SIZE).unwrap();
         let piece = lengths.validate_piece_index(0).unwrap();
-        let chunks: Vec<_> = lengths.iter_chunk_infos(piece).collect();
-        assert_eq!(chunks.len(), 3);
         let have = BF::from_boxed_slice(vec![0; lengths.piece_bitfield_bytes()].into_boxed_slice());
         let mut selected = have.clone();
         selected.set(0, true);
-        let mut tracker = PieceTracker::new(ChunkTracker::new(have.into_dyn(), selected, lengths, &files).unwrap());
+        let chunks = ChunkTracker::new(have.into_dyn(), selected, lengths, &files).unwrap();
+        (PieceTracker::new(chunks), piece, files)
+    }
+
+    #[test]
+    fn stalled_peer_disconnect_keeps_written_blocks_across_multiple_sources() {
+        let (mut tracker, piece, files) = irregular_piece();
+        let chunks: Vec<_> = tracker.chunks().get_lengths().iter_chunk_infos(piece).collect();
+        tracker.reserve_piece(piece, peer(1));
+        let start = tracker.get_inflight(piece).unwrap().started;
+        let block = [7; CHUNK_SIZE as usize];
+        for (id, offset, bytes) in [(1, CHUNK_SIZE, &block[..]), (2, 2 * CHUNK_SIZE, &block[..11])] {
+            let source = peer(id);
+            let owner = tracker.get_inflight(piece).unwrap();
+            owner.request_sent(source);
+            owner.request_sent(source);
+            assert!(owner.block_received(source));
+            tracker.mark_chunk_downloaded(&Piece::from_data(0, offset, bytes));
+            tracker.block_stored(piece);
+            // The first block never made it through the storage semaphore.
+            assert!(tracker.get_inflight(piece).unwrap().block_received(source));
+            assert_eq!(tracker.release_pieces_owned_by(source).released, 1);
+            assert_eq!(tracker.release_pieces_owned_by(source).released, 0);
+            assert_eq!(tracker.interrupted.get(&piece), Some(&start));
+            assert!(!tracker.chunks().is_chunk_stored(&chunks[0]));
+            assert!(tracker.chunks().is_chunk_stored(&chunks[1]));
+            assert_eq!(tracker.chunks().is_chunk_stored(&chunks[2]), id == 2);
+            assert!(!tracker.chunks().is_chunk_ready_to_upload(&chunks[1]));
+            assert!(matches!(
+                only_source_for_wait(&mut tracker, &files, piece, peer(id + 1), None, true),
+                AcquireResult::Reserved(p) if p == piece
+            ));
+            assert!(tracker.interrupted.is_empty());
+            assert_eq!(tracker.get_inflight(piece).unwrap().inherited_start, Some(start));
+        }
+        tracker.mark_chunk_downloaded(&Piece::from_data(0, 0, &block));
+        assert!(matches!(tracker.begin_verification(piece), Some((_, true))));
+        assert_eq!(tracker.release_pieces_owned_by(peer(3)).released, 0);
+        assert!(!tracker.finish_verification(piece, &files, Ok(false)).unwrap());
+
+        // A clean retry may never inherit suspect data from an interrupted retry.
+        tracker.reserve_piece(piece, peer(4));
+        tracker.mark_chunk_downloaded(&Piece::from_data(0, 0, &block));
+        assert_eq!(tracker.release_pieces_owned_by(peer(4)).released, 1);
+        assert!(!tracker.chunks().has_stored_chunks(piece));
+        tracker.reserve_piece(piece, peer(5));
+        assert!(tracker.get_inflight(piece).unwrap().inherited_start.is_none());
+    }
+
+    #[test]
+    fn stalled_peer_disconnect_forgets_partial_data_on_pause_or_deselection() {
+        for deselect in [true, false] {
+            let (mut tracker, piece, files) = irregular_piece();
+            tracker.reserve_piece(piece, peer(1));
+            tracker.mark_chunk_downloaded(&Piece::from_data(0, 2 * CHUNK_SIZE, &[7; 11]));
+            assert_eq!(tracker.release_pieces_owned_by(peer(1)).released, 1);
+            assert!(tracker.chunks().has_stored_chunks(piece));
+            let queued = |tracker: &PieceTracker| tracker.chunks()
+                .iter_queued_pieces(&[], &make_default_file_priorities(&files), &files)
+                .any(|p| p == piece);
+            assert!(queued(&tracker));
+            if deselect {
+                tracker.update_only_files(&files, &HashSet::new()).unwrap();
+                assert!(!queued(&tracker));
+                assert!(tracker.interrupted.is_empty());
+                assert!(!tracker.chunks().has_stored_chunks(piece));
+                tracker.update_only_files(&files, &HashSet::from([0])).unwrap();
+            } else {
+                tracker = PieceTracker::new(tracker.into_chunks());
+            }
+            assert!(queued(&tracker));
+            assert!(!tracker.chunks().has_stored_chunks(piece));
+            tracker.reserve_piece(piece, peer(2));
+            assert!(tracker.get_inflight(piece).unwrap().inherited_start.is_none());
+        }
+    }
+
+    #[test]
+    fn stalled_peer_pipelined_blocks_restart_only_on_progress_and_retry_cleanly() {
+        let (mut tracker, piece, files) = irregular_piece();
+        let chunks: Vec<_> = tracker.chunks().get_lengths().iter_chunk_infos(piece).collect();
+        assert_eq!(chunks.len(), 3);
         tracker.reserve_piece(piece, peer(1));
         let owner = tracker.get_inflight(piece).unwrap();
         owner.request_sent(peer(1));
@@ -1166,7 +1322,7 @@ mod tests {
             if piece == blocked && from_peer == peer(1)));
         assert_eq!(tracker.get_inflight(blocked).unwrap().peer, peer(2));
         assert_eq!(tracker.get_inflight(background).unwrap().peer, peer(3));
-        assert_eq!(tracker.release_pieces_owned_by(peer(1)), 0);
+        assert_eq!(tracker.release_pieces_owned_by(peer(1)).released, 0);
         assert!(!tracker.owns_download(blocked, peer(1)));
         assert!(tracker.owns_download(blocked, peer(2)));
 
@@ -1320,7 +1476,7 @@ mod tests {
         let (mut tracker, p, files) = checking_first_piece(1);
         assert!(tracker.get_inflight(p).is_none()); // A late write has no owner.
         assert!(tracker.begin_verification(p).is_none());
-        assert_eq!(tracker.release_pieces_owned_by(peer(1)), 0);
+        assert_eq!(tracker.release_pieces_owned_by(peer(1)).released, 0);
         assert!(matches!(
             second_peer_request(&mut tracker, &files, &[p]),
             AcquireResult::NoneAvailable

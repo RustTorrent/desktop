@@ -81,6 +81,8 @@ enum OwnerReply {
     Silent,
     FirstBlockOnly,
     CorruptFirstBlock,
+    DisconnectAfterFirstBlock,
+    DisconnectAfterCorruptBlock,
     BothBlocks,
 }
 
@@ -100,6 +102,16 @@ async fn stalled_peer_mixed_piece_retries_both_blocks_on_the_same_helper_after_a
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_disconnect_requeues_only_the_missing_block() -> Result<()> {
+    check_blocked_range(OwnerReply::DisconnectAfterFirstBlock).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_disconnect_keeps_the_helper_for_a_clean_retry_after_a_bad_hash() -> Result<()> {
+    check_blocked_range(OwnerReply::DisconnectAfterCorruptBlock).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn stalled_peer_timer_keeps_a_source_that_continues_to_deliver_blocks() -> Result<()> {
     check_blocked_range(OwnerReply::BothBlocks).await
 }
@@ -111,6 +123,16 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
     const CANCEL: u8 = 8;
     const TARGET: u32 = 2;
     const ONLY_TARGET: u8 = 0x80 >> TARGET;
+
+    let disconnect = matches!(
+        reply,
+        OwnerReply::DisconnectAfterFirstBlock | OwnerReply::DisconnectAfterCorruptBlock
+    );
+    let corrupt = matches!(
+        reply,
+        OwnerReply::CorruptFirstBlock | OwnerReply::DisconnectAfterCorruptBlock
+    );
+    let expected_live = if disconnect { 1 } else { 2 };
 
     timeout(Duration::from_secs(15), async {
         let tmp = tempfile::tempdir()?;
@@ -129,8 +151,7 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
         }
         engine.resume_confirmed(id, &hash).await?;
 
-        // The helper gets no other work and sends no more announcements.
-        // It must recheck the owner without a disconnect or a speed sample.
+        // The helper gets no other work, speed sample or further announcements.
         let mut owner = accept_peer(&slow, ONLY_TARGET).await?;
         expect_block(&mut owner, REQUEST, TARGET, 0).await?;
         let first_request = Instant::now();
@@ -140,18 +161,36 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
         let (missing, requested) = if reply == OwnerReply::Silent {
             (0, first_request)
         } else {
-            // The one-request window prevents the second request from going
-            // out until the first block arrives. Each delay is below two
-            // seconds, but together they cross the original deadline.
-            sleep_until(first_request + Duration::from_millis(1250)).await;
-            assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 2);
-            let first_byte = if reply == OwnerReply::CorruptFirstBlock { 98 } else { 3 };
+            if disconnect {
+                // Make the helper available before the disconnect. A late
+                // arrival could otherwise hide a missed wake-up.
+                while activity.piece_sources(offset).context("unexpected verification")?.announced != 2 {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            } else {
+                // Each delay is below two seconds, but together they cross
+                // the original deadline.
+                sleep_until(first_request + Duration::from_millis(1250)).await;
+                assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 2);
+            }
+            let first_byte = if corrupt { 98 } else { 3 };
             supply(&mut owner, TARGET, 0, first_byte).await?;
+            // The one-request window only opens once the first block arrives.
             expect_block(&mut owner, REQUEST, TARGET, BLOCK).await?;
             (BLOCK, Instant::now())
         };
 
-        if reply == OwnerReply::BothBlocks {
+        if disconnect {
+            drop(owner);
+            timeout(Duration::from_millis(1800), expect_block(&mut helper, REQUEST, TARGET, BLOCK))
+                .await.context("the helper waited for the stalled-peer timer after a disconnect")??;
+            assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 1);
+            assert!(activity.still_downloading_at(offset));
+            assert!(!handle.file_byte_verified(0, offset));
+            assert_eq!(handle.stats().progress_bytes, 0);
+            assert_eq!(handle.payload_totals(), (u64::from(BLOCK), 0));
+            supply(&mut helper, TARGET, BLOCK, 3).await?;
+        } else if reply == OwnerReply::BothBlocks {
             sleep_until(requested + Duration::from_millis(1250)).await;
             assert!(first_request.elapsed() > Duration::from_secs(2));
             assert!(activity.still_downloading_at(offset));
@@ -168,7 +207,7 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
             }).await.context("the new source waited for the five-second idle timer")??;
             assert!(activity.still_downloading_at(offset));
 
-            if reply == OwnerReply::CorruptFirstBlock {
+            if corrupt {
                 // The late reply below travels on this same TCP stream. Seeing
                 // it in the counters proves CHOKE was handled before the failed
                 // hash check, leaving only the helper able to retry the piece.
@@ -195,7 +234,7 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
             assert!(!handle.file_byte_verified(0, offset));
             supply(&mut helper, TARGET, BLOCK, 3).await?;
         }
-        if reply == OwnerReply::CorruptFirstBlock {
+        if corrupt {
             // Both peers contributed. The helper that supplied the correct
             // tail must stay online and retry the entire piece from scratch.
             timeout(Duration::from_secs(3), expect_block(&mut helper, REQUEST, TARGET, 0))
@@ -203,7 +242,7 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
             assert!(activity.still_downloading_at(offset));
             assert_eq!(handle.payload_totals(), (u64::from(LENGTH), 0));
             assert_eq!(handle.stats().progress_bytes, 0);
-            assert_eq!(live.stats_snapshot().peer_stats.live, 2);
+            assert_eq!(live.stats_snapshot().peer_stats.live, expected_live);
             supply(&mut helper, TARGET, 0, 3).await?;
             expect_block(&mut helper, REQUEST, TARGET, BLOCK).await?;
             assert!(!handle.file_byte_verified(0, offset));
@@ -213,20 +252,26 @@ async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
         assert_eq!(&response.bytes().await?[..], &vec![3u8; LENGTH as usize][..]);
         assert!(handle.file_byte_verified(0, offset));
         assert!(handle.file_byte_verified(0, end));
-        let attempts = if reply == OwnerReply::CorruptFirstBlock { 2 } else { 1 };
+        let attempts = if corrupt { 2 } else { 1 };
         assert_eq!(handle.payload_totals(), (u64::from(LENGTH) * attempts, 0));
         assert_eq!(handle.stats().progress_bytes, u64::from(LENGTH));
-        assert_eq!(live.stats_snapshot().peer_stats.live, 2);
+        assert_eq!(live.stats_snapshot().peer_stats.live, expected_live);
         let stats = live.per_peer_stats_snapshot(Default::default());
         let secondary = &stats.peers[&fresh.local_addr()?.to_string()].counters;
         let expected = match reply {
             OwnerReply::Silent => 2,
-            OwnerReply::FirstBlockOnly => 1,
-            OwnerReply::CorruptFirstBlock => 3,
+            OwnerReply::FirstBlockOnly | OwnerReply::DisconnectAfterFirstBlock => 1,
+            OwnerReply::CorruptFirstBlock | OwnerReply::DisconnectAfterCorruptBlock => 3,
             OwnerReply::BothBlocks => 0,
         };
         assert_eq!(secondary.fetched_chunks, expected);
-        assert_eq!(secondary.times_i_stole, u32::from(expected > 0));
+        assert_eq!(secondary.times_i_stole, u32::from(expected > 0 && !disconnect));
+        // Only a clean retry or a completely silent owner leaves the helper
+        // with an entire piece to count towards a speed sample.
+        assert_eq!(
+            secondary.downloaded_and_checked_pieces,
+            u32::from(corrupt || reply == OwnerReply::Silent),
+        );
         engine.stop().await;
         Ok(())
     }).await?

@@ -270,6 +270,15 @@ impl ChunkTracker {
         self.chunk_status[self.lengths.chunk_range(index)].fill(false);
     }
 
+    /// Return a reservation to the file queue without changing its block map.
+    /// A stream can reserve a piece outside the user's selection.
+    pub(crate) fn requeue_if_selected(&mut self, index: ValidPieceIndex) -> bool {
+        debug_assert!(!self.is_piece_have(index));
+        let selected = self.selected[index.get_usize()];
+        self.queue_pieces.set(index.get_usize(), selected);
+        selected
+    }
+
     pub fn mark_piece_broken_if_not_have(&mut self, index: ValidPieceIndex) {
         if self
             .have
@@ -282,8 +291,7 @@ impl ChunkTracker {
         }
         debug!("marking piece={} as broken", index);
         // The user may have deselected the file during a write or a hash check.
-        self.queue_pieces
-            .set(index.get_usize(), self.selected[index.get_usize()]);
+        self.requeue_if_selected(index);
         self.discard_partial_piece(index);
     }
 
