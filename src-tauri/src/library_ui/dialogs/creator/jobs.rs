@@ -21,7 +21,7 @@ impl Meter {
 
 pub(super) enum Outcome {
     Inspected(Arc<Plan>),
-    Saved(PathBuf),
+    Saved(Saved),
     Dismissed,
     Failed(String),
 }
@@ -88,7 +88,7 @@ fn save(export: Export, path: PathBuf, desktop: &Desktop, meter: &Meter) -> Outc
         Ok(payload)
     });
     match result {
-        Ok(()) => Outcome::Saved(path),
+        Ok(payload) => Outcome::Saved(Saved { path, metadata: Arc::new(payload) }),
         Err(error) => Outcome::Failed(problem.unwrap_or_else(|| crate::i18n::message(&error.to_string()))),
     }
 }

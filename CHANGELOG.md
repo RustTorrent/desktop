@@ -1,5 +1,14 @@
 # RustTorrent changelog
 
+## 0.205.0 — 2027-01-02
+
+### Sharing original files on Windows x64
+
+- [Seed a torrent you just created](README.md#share-original-files) directly from its original folder or file. Choose **Share…** after saving to review the source, size and peer discovery settings. Only **Start sharing** authorizes a connection.
+- Verify every piece before looking for peers. RustTorrent reads the originals in place and stops if it detects a change. A torrent already in your library keeps its files and trackers.
+- Follow connected peers, upload speed and bytes sent in the creator. The status bar and tray include this traffic in the upload rate. The active speed limit applies.
+- Select **Stop sharing**, press **Esc** or close the creator to end the check or upload. The torrent stays out of the library and sharing stays off after a restart.
+
 ## 0.204.0 — 2027-01-02
 
 ### Torrent creation for Windows x64

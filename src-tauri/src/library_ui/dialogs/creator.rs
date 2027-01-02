@@ -7,11 +7,17 @@ use url::Url;
 
 mod jobs;
 mod layout;
+mod publish;
 #[cfg(test)]
 mod tests;
 
 const PRIVATE_HINT: &str = "Un torrent privado necesita un tracker.";
 const MAX_TRACKER_TEXT: usize = 256 * 8192;
+
+struct Saved {
+    path: PathBuf,
+    metadata: Arc<Vec<u8>>,
+}
 
 static NEXT_DRAFT: AtomicU64 = AtomicU64::new(1);
 
@@ -28,7 +34,8 @@ pub(in crate::library_ui) struct Creator {
     reset_scroll: bool,
     work: Option<Job>,
     error: Option<String>,
-    saved: Option<PathBuf>,
+    saved: Option<Saved>,
+    publish: Option<publish::Review>,
 }
 
 impl Default for Creator {
@@ -37,7 +44,7 @@ impl Default for Creator {
             id: NEXT_DRAFT.fetch_add(1, Ordering::Relaxed),
             plan: None, piece: None, private: false, text: String::new(), urls: Ok(Vec::new()),
             preview: false, filter: String::new(), visible: Vec::new(), reset_scroll: true,
-            work: None, error: None, saved: None,
+            work: None, error: None, saved: None, publish: None,
         }
     }
 }
@@ -81,6 +88,7 @@ fn parse(text: &str) -> Result<Vec<Url>, String> {
 
 impl Creator {
     fn edited(&mut self) {
+        self.publish = None;
         self.saved = None;
         self.error = None;
     }
@@ -129,7 +137,7 @@ impl Creator {
     }
 
     fn ready(&self) -> bool {
-        self.work.is_none() && self.plan.is_some() && self.hint().is_none()
+        self.publish.is_none() && self.work.is_none() && self.plan.is_some() && self.hint().is_none()
     }
 
     fn submit(&mut self, ctx: &Context, desktop: &Arc<Desktop>) {
@@ -141,6 +149,9 @@ impl Creator {
     }
 
     pub(super) fn escape(&mut self) -> bool {
+        if self.publish.take().is_some() {
+            return true;
+        }
         if let Some(job) = &self.work {
             // Wait for the worker's receipt. Saving may already have succeeded.
             job.cancel();

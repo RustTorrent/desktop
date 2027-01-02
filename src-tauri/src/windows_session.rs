@@ -151,7 +151,7 @@ impl Bridge {
             center.sample_library(&engine.list(), engine.queue_retrying(), engine.missing_metainfo_count());
         }
         let summary = Summary {
-            activity: center.activity,
+            activity: center.activity.with_seed_rate(engine.created_upload_bps()),
             unread: (!center.history.is_empty()).then(|| center.history.iter().filter(|n| n.unread).count()),
             language: crate::i18n::active(),
         };

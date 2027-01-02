@@ -104,7 +104,18 @@ The creator skips hidden and system items, names beginning with a dot and empty 
 
 **Anyone with the v1 `.torrent` can read the names, relative paths, sizes, piece hashes and full tracker addresses.** Check for personal tracker keys before sharing. The private flag controls peer discovery and provides no encryption.
 
-The absolute source path and file contents stay on your computer. Creation leaves the library unchanged and contacts no trackers. To make the data available, someone with a complete copy must seed it.
+The `.torrent` omits the absolute source path and file contents.
+
+### Share original files
+
+1. After saving, choose **Share…**. Check the source path, file count, total size and how peers will find you. Saving and opening this review are local. Choose **Back** to leave without connecting.
+2. Choose **Start sharing**. RustTorrent checks every piece against the torrent you just created before looking for peers. Peers and trackers can see your IP address. Give the `.torrent` to your recipients and keep the creator open.
+3. **Waiting for peers** means the files are ready. Uploading begins when a peer requests data. **Peers** shows connected peers, **Upload** shows the current rate and **Sent** counts bytes uploaded since you started sharing. The active upload limit applies.
+4. Choose **Stop sharing**, press **Esc** or close the creator to stop checking or uploading. RustTorrent reads the files in place, leaves the library unchanged and never resumes this upload automatically.
+
+To share a public torrent without trackers, enable **Settings → Connection → Accept incoming connections and use DHT** and restart RustTorrent before creating the torrent. A private torrent uses its tracker.
+
+If the originals change, select the source again and create a new `.torrent`. If the same torrent is already in your library, use that transfer to share it. Stop sharing from the creator before importing the torrent.
 
 ## Connections and diagnostics
 

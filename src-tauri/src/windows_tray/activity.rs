@@ -38,6 +38,11 @@ impl Activity {
         }
     }
 
+    pub(crate) fn with_seed_rate(mut self, bytes_per_second: u64) -> Self {
+        self.upload = self.upload.saturating_add(bytes_per_second);
+        self
+    }
+
     pub(crate) fn tip(self) -> [u16; 128] {
         let mut tip = String::from("RustTorrent");
         if self.active > 0 || self.download > 0 || self.upload > 0 {
@@ -81,6 +86,15 @@ mod tests {
         assert_eq!(text(idle), format!("RustTorrent\n{} 2\n{} 3", tr("En pausa"), tr("Completadas")));
         let sharing = Activity { upload: 1536, ..idle };
         assert!(text(sharing).contains(&format!("{} {}/s", tr("Subida"), bytes(1536))));
+    }
+
+    #[test]
+    fn source_upload_is_added_once_without_inventing_a_download() {
+        let idle = Activity::default();
+        let library = Activity { upload: 512, ..idle };
+        assert_eq!(library.with_seed_rate(1024), Activity { upload: 1536, ..idle });
+        assert_eq!(library.with_seed_rate(u64::MAX).upload, u64::MAX);
+        assert_eq!(library.with_seed_rate(0).upload, 512);
     }
 
     #[test]

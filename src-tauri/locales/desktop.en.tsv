@@ -1154,3 +1154,24 @@ Revisando archivos · {0}	Scanning files · {0}
 Calculando piezas · {0} de {1}	Hashing pieces · {0} of {1}
 Cancelando…	Cancelling…
 El archivo ya existe. Elige otro nombre.	This file already exists. Choose a different name.
+Compartir…	Share…
+Compartir los originales	Share original files
+Verificando los originales	Checking original files
+Compartiendo los originales	Sharing original files
+Cómo encontrar pares	Finding peers
+Envío detenido	Sharing stopped
+Para encontrar pares, crea el torrent con un tracker o activa las conexiones entrantes y DHT en Ajustes.	To find peers, create the torrent with a tracker or enable incoming connections and DHT in Settings.
+Este torrent ya está en la biblioteca. Revisa la transferencia antes de compartirlo.	This torrent is already in the library. Check the transfer before sharing it.
+No se pudieron verificar los originales. Elige de nuevo el origen y crea otro .torrent.	The original files could not be verified. Select the source again and create a new .torrent.
+No se pudo iniciar el envío. Cierra la ventana y vuelve a intentarlo.	Could not start sharing. Close this window and try again.
+Descubrimiento	Discovery
+Se comprobarán todas las piezas antes de buscar pares.	RustTorrent checks every piece before looking for peers.
+Comparte el archivo .torrent con quien deba recibir los archivos. La subida comenzará cuando un par pida datos.	Give the .torrent to your recipients. Uploading starts when a peer requests data.
+Los pares reciben las piezas verificadas desde su ubicación original. Se aplica el límite de subida activo.	Peers receive verified pieces from the original files. The current upload limit applies.
+Los pares y el tracker podrán ver tu dirección IP. Un torrent privado no cifra los archivos.	Peers and the tracker can see your IP address. A private torrent does not encrypt your files.
+RustTorrent buscará pares mediante DHT. Tu dirección IP será visible para otros participantes.	RustTorrent will use DHT to find peers. Other participants can see your IP address.
+Los pares y los trackers podrán ver tu dirección IP. Cualquiera que tenga el torrent podrá solicitar los archivos.	Peers and trackers can see your IP address. Anyone with the torrent can request the files.
+Los originales se leen sin modificarlos. Cerrar esta ventana detiene el envío.	Your original files stay unchanged. Closing this window stops sharing.
+Detener envío	Stop sharing
+Empezar a compartir	Start sharing
+Este torrent se está compartiendo desde el creador. Detén el envío antes de añadirlo.	This torrent is being shared from the creator. Stop sharing before adding it.

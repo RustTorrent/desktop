@@ -6,7 +6,7 @@ use std::{
     num::NonZeroU32,
     path::{Component, Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -74,6 +74,9 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{Instrument, debug, debug_span, error, info, trace, warn};
 use tracker_comms::{TrackerComms, UdpTrackerClient};
 
+mod temporary_seed;
+pub use temporary_seed::TemporarySeed;
+
 pub const SUPPORTED_SCHEMES: [&str; 3] = ["http:", "https:", "magnet:"];
 
 pub type TorrentId = usize;
@@ -107,6 +110,9 @@ fn torrent_from_bytes(bytes: Bytes) -> anyhow::Result<ParsedTorrentFile> {
 pub struct SessionDatabase {
     torrents: HashMap<TorrentId, ManagedTorrentHandle>,
     unavailable_metadata: HashMap<TorrentId, UnavailableTorrent>,
+    // These sources have no library ID. Only incoming peers and shutdown
+    // need to find them. Queue, persistence and removal operate on torrents.
+    temporary_seeds: HashMap<Id20, Weak<ManagedTorrent>>,
 }
 
 struct UnavailableTorrent {
@@ -625,6 +631,12 @@ struct SavedTransfer {
     repairing_metadata: bool,
 }
 
+enum Registration {
+    Transfer,
+    Restore(SavedTransfer),
+    TemporarySeed(CancellationToken),
+}
+
 impl Session {
     /// Create a new session with default options.
     /// The passed in folder will be used as a default unless overridden per torrent.
@@ -983,7 +995,7 @@ impl Session {
                                         let mut opts = st.into_options()?;
                                         opts.preferred_id = Some(id);
                                         opts.paused |= restore_paused;
-                                        session.add_torrent_internal(source, opts, Some(saved)).await
+                                        session.add_torrent_internal(source, opts, Registration::Restore(saved)).await
                                     }.instrument(span));
                                 },
                                 Some(Err(error)) => error!("could not read a saved transfer: {error:#}"),
@@ -1040,19 +1052,24 @@ impl Session {
             bail!("seems like we are connecting to ourselves, ignoring");
         }
 
-        let (id, torrent) = self
-            .db
-            .read()
-            .torrents
-            .iter()
-            .find(|(_, t)| t.info_hash() == h.info_hash)
-            .map(|(id, t)| (*id, t.clone()))
-            .with_context(|| format!("didn't find a matching torrent {:?}", h.info_hash))?;
+        let torrent = {
+            let db = self.db.read();
+            db.torrents
+                .values()
+                .find(|t| t.info_hash() == h.info_hash)
+                .cloned()
+                .or_else(|| db.temporary_seeds.get(&h.info_hash).and_then(Weak::upgrade))
+        }
+        .with_context(|| format!("didn't find a matching torrent {:?}", h.info_hash))?;
 
-        let live = torrent
-            .live_wait_initializing(Duration::from_secs(5))
-            .await
-            .with_context(|| format!("torrent {id} is not live, ignoring connection"))?;
+        let live = if let Some(token) = &torrent.shared().options.seed_token {
+            // Do not hold an inbound peer open across the user's decision.
+            anyhow::ensure!(!token.is_cancelled(), "source is stopping");
+            torrent.live()
+        } else {
+            torrent.live_wait_initializing(Duration::from_secs(5)).await
+        }
+        .context("torrent is not live, ignoring connection")?;
 
         Ok((
             live,
@@ -1175,6 +1192,7 @@ impl Session {
             }
         }
         self.cancellation_token.cancel();
+        self.stop_temporary_seeds();
         // this sucks, but hopefully will be enough
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
@@ -1252,7 +1270,7 @@ impl Session {
                 }
             };
 
-            self.add_torrent_internal(add_res, opts, None).await
+            self.add_torrent_internal(add_res, opts, Registration::Transfer).await
         }
         .instrument(debug_span!(parent: self.rs(), "add_torrent"))
         .boxed()
@@ -1305,8 +1323,14 @@ impl Session {
         self: &Arc<Self>,
         add_res: InternalAddResult,
         mut opts: AddTorrentOptions,
-        saved: Option<SavedTransfer>,
+        registration: Registration,
     ) -> anyhow::Result<AddTorrentResponse> {
+        let (saved, seed_token) = match registration {
+            Registration::Transfer => (None, None),
+            Registration::Restore(record) => (Some(record), None),
+            Registration::TemporarySeed(token) => (None, Some(token)),
+        };
+        let temporary = seed_token.is_some();
         let InternalAddResult {
             info_hash,
             metadata,
@@ -1398,7 +1422,10 @@ impl Session {
         // Reserve IDs and commit membership in the same order as the durable store.
         // Magnet discovery and previews do not hold this lock.
         let _edit = self.membership_edit.lock().await;
-        let id = if let Some(id) = opts.preferred_id {
+        let id = if temporary {
+            // For tracing only. Never allocate or occupy a saved session ID.
+            TorrentId::MAX
+        } else if let Some(id) = opts.preferred_id {
             id
         } else if let Some(p) = self.persistence.as_ref() {
             p.next_id().await?
@@ -1410,13 +1437,18 @@ impl Session {
         let (managed_torrent, metadata) = {
             let _permit = self.spawner.semaphore().acquire_owned().await?;
             let g = self.db.read();
+            anyhow::ensure!(
+                !g.temporary_seeds.contains_key(&info_hash),
+                "this torrent has an active temporary seed"
+            );
             if let Some((existing_id, handle)) = g.torrents.iter().find_map(|(eid, t)| {
-                if t.info_hash() == info_hash || *eid == id {
+                if t.info_hash() == info_hash || (!temporary && *eid == id) {
                     Some((*eid, t.clone()))
                 } else {
                     None
                 }
             }) {
+                anyhow::ensure!(!temporary, "this torrent is already in the library");
                 anyhow::ensure!(handle.info_hash() == info_hash, "saved transfer ID is already in use");
                 anyhow::ensure!(saved.is_none() || id == existing_id, "another saved transfer already uses this info hash");
                 return Ok(AddTorrentResponse::AlreadyManaged(existing_id, handle));
@@ -1424,7 +1456,7 @@ impl Session {
             if saved.is_some_and(|record| record.repairing_metadata) {
                 anyhow::ensure!(g.unavailable_metadata.get(&id).is_some_and(|t| t.hash == info_hash), "saved transfer changed");
             } else if saved.is_none() {
-                anyhow::ensure!(!g.unavailable_metadata.iter().any(|(i, t)| *i == id || t.hash == info_hash),
+                anyhow::ensure!(!g.unavailable_metadata.iter().any(|(i, t)| (!temporary && *i == id) || t.hash == info_hash),
                     "this saved transfer needs its original torrent metadata");
             }
             drop(g);
@@ -1452,6 +1484,7 @@ impl Session {
                 storage_folder_id: Default::default(),
                 reconnecting_storage: false.into(),
                 options: ManagedTorrentOptions {
+                    seed_token,
                     force_tracker_interval: opts.force_tracker_interval,
                     peer_connect_timeout: peer_opts.connect_timeout,
                     peer_read_write_timeout: peer_opts.read_write_timeout,
@@ -1495,6 +1528,14 @@ impl Session {
             (handle, metadata)
         };
 
+        if temporary {
+            let mut db = self.db.write();
+            anyhow::ensure!(!self.cancellation_token.is_cancelled(), "session is stopping");
+            db.temporary_seeds.insert(info_hash, Arc::downgrade(&managed_torrent));
+            // The owner takes responsibility for initialization, activation
+            // and cancellation. Never call a persistent store for this source.
+            return Ok(AddTorrentResponse::Added(id, managed_torrent));
+        }
         if let Some(p) = self.persistence.as_ref() {
             if saved.is_some_and(|record| record.repairing_metadata) {
                 p.clear(info_hash.into()).await.context("could not reset piece verification for the repaired transfer")?;
@@ -1605,7 +1646,7 @@ impl Session {
         let mut opts = record.into_repair_options(&source.trackers)?;
         opts.preferred_id = Some(id);
         opts.paused |= force_paused;
-        self.add_torrent_internal(source, opts, Some(saved)).await?
+        self.add_torrent_internal(source, opts, Registration::Restore(saved)).await?
             .into_handle().context("could not restore the saved transfer")
     }
 
@@ -1677,7 +1718,11 @@ impl Session {
             t.shared().options.force_tracker_interval,
             t.shared().options.initial_peers.clone(),
             is_private,
-            Some(TrackerUpdates { urls: t.shared().trackers.subscribe(), observations: t.shared().tracker_observations.clone() }),
+            Some(TrackerUpdates {
+                source: Arc::downgrade(t),
+                urls: t.shared().trackers.subscribe(),
+                observations: t.shared().tracker_observations.clone(),
+            }),
             None,
         )
     }
@@ -1778,6 +1823,7 @@ impl Session {
                     let stats = PeerRxTorrentInfo {
                         info_hash,
                         session: session.clone(),
+                        source: updates.as_ref().map(|u| u.source.clone()),
                         observations: updates.as_ref().map(|u| u.observations.clone()),
                         lookup_observer: lookup_observer.clone(),
                     };
@@ -2172,6 +2218,7 @@ fn remove_files_and_dirs(infos: &FileInfos, files: &dyn TorrentStorage) {
 
 // Ad adapter for converting stats into the format that tracker_comms accepts.
 struct TrackerUpdates {
+    source: Weak<ManagedTorrent>,
     urls: tokio::sync::watch::Receiver<Vec<url::Url>>,
     observations: TrackerObservations,
 }
@@ -2179,6 +2226,7 @@ struct TrackerUpdates {
 struct PeerRxTorrentInfo {
     info_hash: Id20,
     session: Arc<Session>,
+    source: Option<Weak<ManagedTorrent>>,
     observations: Option<TrackerObservations>,
     lookup_observer: Option<MagnetTrackerObserver>,
 }
@@ -2208,14 +2256,12 @@ impl tracker_comms::TorrentStatsProvider for PeerRxTorrentInfo {
         }, retry);
     }
     fn get(&self) -> tracker_comms::TrackerCommsStats {
-        let mt = self.session.with_torrents(|torrents| {
-            for (_, mt) in torrents {
-                if mt.info_hash() == self.info_hash {
-                    return Some(mt.clone());
-                }
-            }
-            None
-        });
+        // Bind tracker requests to their source, including temporary seeds.
+        // A late poll must never report a replacement with the same hash.
+        let mt = match &self.source {
+            Some(source) => source.upgrade(),
+            None => self.session.get(self.info_hash.into()),
+        };
         let mt = match mt {
             Some(mt) => mt,
             None => {

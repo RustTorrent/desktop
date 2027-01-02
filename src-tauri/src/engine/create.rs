@@ -14,6 +14,12 @@ use std::{
 };
 use url::Url;
 
+mod seed_storage;
+pub(crate) use seed_storage::seed_storage_monitored;
+#[cfg(test)]
+pub(crate) fn seed_storage(plan: std::sync::Arc<Plan>) -> librqbit::storage::BoxStorageFactory {
+    seed_storage_monitored(plan, std::sync::Arc::default())
+}
 mod walk;
 #[cfg(test)]
 mod tests;
@@ -304,3 +310,6 @@ pub(crate) fn build(
     checkpoint(cancel)?;
     Ok(output)
 }
+
+#[cfg(test)]
+mod seed_tests;

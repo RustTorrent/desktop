@@ -1913,7 +1913,7 @@ impl LibraryUi {
                 let up = self
                     .rows
                     .iter()
-                    .fold(0u64, |a, r| a.saturating_add(r.upload_bps));
+                    .fold(d.engine.created_upload_bps(), |a, r| a.saturating_add(r.upload_bps));
                 ui.label(
                     RichText::new(tf("Subida  {0}/s", &[&bytes(up)]))
                         .size(12.)

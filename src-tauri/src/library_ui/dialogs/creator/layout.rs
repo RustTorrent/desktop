@@ -34,6 +34,10 @@ impl Creator {
         let body = (height - 54.).max(60.);
         let size = vec2(ui.available_width(), body);
         ui.push_id(("create-torrent", self.id), |ui| {
+            if self.publish.is_some() {
+                self.review(ui, desktop, body);
+                return false;
+            }
             ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
                 ui.set_min_size(size);
                 ui.add_enabled_ui(self.work.is_none(), |ui| {
@@ -237,10 +241,18 @@ impl Creator {
         let mut close = false;
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
             let ready = self.ready();
-            let submit = ui.push_id(("make", ready), |ui| {
-                primary_button(ui, tr("Crear torrent…"), ready)
+            let saved = self.saved.is_some() && self.work.is_none();
+            let captions = [tr("Crear torrent…"), tr("Compartir…")];
+            let submit = ui.push_id(("make", ready, saved), |ui| {
+                primary_button_with_labels(ui, captions[usize::from(saved)], ready, &captions)
             }).inner;
-            if submit.clicked() && ready { self.submit(ui.ctx(), desktop); }
+            if submit.clicked() && ready {
+                if saved {
+                    self.publish = Some(Default::default());
+                } else {
+                    self.submit(ui.ctx(), desktop);
+                }
+            }
             let label = if self.work.is_none() && self.saved.is_some() { tr("Cerrar") } else { tr("Cancelar") };
             let cancel = ui.add_enabled(can_close, egui::Button::new(label).min_size(vec2(90., CONTROL_HEIGHT)));
             if cancel.clicked() {
@@ -259,11 +271,11 @@ impl Creator {
                     }
                 } else if let Some(msg) = &self.error {
                     ui.add(egui::Label::new(RichText::new(msg).color(colors.oxide)).truncate()).on_hover_text(msg);
-                } else if let Some(path) = &self.saved {
+                } else if let Some(saved) = &self.saved {
                     let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), Sense::hover());
                     icon(ui, rect, Icon::Check, colors.complete);
                     ui.add(egui::Label::new(tr("Archivo .torrent guardado")).truncate())
-                        .on_hover_text(path.display().to_string());
+                        .on_hover_text(saved.path.display().to_string());
                 }
             });
         });

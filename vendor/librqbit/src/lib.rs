@@ -94,7 +94,7 @@ pub use peer_connection::PeerConnectionOptions;
 pub use tracker_comms::TrackerFailure;
 pub use session::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ListOnlyResponse, MagnetSourcesExhausted, MagnetTrackerObserver,
-    PersistenceWriteError, SUPPORTED_SCHEMES, Session, SessionOptions, SessionPersistenceConfig,
+    PersistenceWriteError, SUPPORTED_SCHEMES, Session, SessionOptions, SessionPersistenceConfig, TemporarySeed,
 };
 pub use stream_connect::ConnectionOptions;
 pub use torrent_state::peer::stats::snapshot::{PeerCoverage, PeerStatsSnapshot, ReadPiece};

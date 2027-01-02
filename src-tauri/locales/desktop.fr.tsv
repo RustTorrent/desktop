@@ -1154,3 +1154,24 @@ Revisando archivos · {0}	Analyse des fichiers · {0}
 Calculando piezas · {0} de {1}	Calcul des pièces · {0} sur {1}
 Cancelando…	Annulation…
 El archivo ya existe. Elige otro nombre.	Ce fichier existe déjà. Choisissez un autre nom.
+Compartir…	Partager…
+Compartir los originales	Partager les fichiers d’origine
+Verificando los originales	Vérification des fichiers d’origine
+Compartiendo los originales	Partage des fichiers d’origine
+Cómo encontrar pares	Trouver des pairs
+Envío detenido	Partage arrêté
+Para encontrar pares, crea el torrent con un tracker o activa las conexiones entrantes y DHT en Ajustes.	Pour trouver des pairs, créez le torrent avec un tracker ou activez les connexions entrantes et la DHT dans les paramètres.
+Este torrent ya está en la biblioteca. Revisa la transferencia antes de compartirlo.	Ce torrent est déjà dans la bibliothèque. Vérifiez le transfert avant de le partager.
+No se pudieron verificar los originales. Elige de nuevo el origen y crea otro .torrent.	Impossible de vérifier les fichiers d’origine. Sélectionnez à nouveau la source et créez un autre .torrent.
+No se pudo iniciar el envío. Cierra la ventana y vuelve a intentarlo.	Impossible de lancer le partage. Fermez cette fenêtre et réessayez.
+Descubrimiento	Découverte
+Se comprobarán todas las piezas antes de buscar pares.	RustTorrent vérifie toutes les pièces avant de rechercher des pairs.
+Comparte el archivo .torrent con quien deba recibir los archivos. La subida comenzará cuando un par pida datos.	Donnez le .torrent aux destinataires. L’envoi commence dès qu’un pair demande des données.
+Los pares reciben las piezas verificadas desde su ubicación original. Se aplica el límite de subida activo.	Les pairs reçoivent les pièces vérifiées depuis les fichiers d’origine. La limite d’envoi actuelle s’applique.
+Los pares y el tracker podrán ver tu dirección IP. Un torrent privado no cifra los archivos.	Les pairs et le tracker peuvent voir votre adresse IP. Un torrent privé ne chiffre pas les fichiers.
+RustTorrent buscará pares mediante DHT. Tu dirección IP será visible para otros participantes.	RustTorrent utilisera la DHT pour trouver des pairs. Les autres participants verront votre adresse IP.
+Los pares y los trackers podrán ver tu dirección IP. Cualquiera que tenga el torrent podrá solicitar los archivos.	Les pairs et les trackers peuvent voir votre adresse IP. Toute personne ayant le torrent peut demander les fichiers.
+Los originales se leen sin modificarlos. Cerrar esta ventana detiene el envío.	Les fichiers d’origine restent intacts. Fermer cette fenêtre arrête le partage.
+Detener envío	Arrêter le partage
+Empezar a compartir	Démarrer le partage
+Este torrent se está compartiendo desde el creador. Detén el envío antes de añadirlo.	Ce torrent est partagé depuis la fenêtre de création. Arrêtez le partage avant de l’ajouter.

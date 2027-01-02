@@ -105,7 +105,7 @@ pub(crate) fn write(
     managed_roots: &[PathBuf],
     make_bytes: impl FnOnce() -> Result<Vec<u8>>,
 ) -> Result<()> {
-    save(path, profile, managed_roots, None, make_bytes)
+    save(path, profile, managed_roots, None, make_bytes).map(drop)
 }
 
 /// A creation can hash for minutes. Never replace an existing file, including
@@ -116,7 +116,7 @@ pub(crate) fn create(
     managed_roots: &[PathBuf],
     stopped: &AtomicBool,
     make_bytes: impl FnOnce() -> Result<Vec<u8>>,
-) -> Result<()> {
+) -> Result<Vec<u8>> {
     save(path, profile, managed_roots, Some(stopped), make_bytes)
 }
 
@@ -126,7 +126,7 @@ fn save(
     managed_roots: &[PathBuf],
     creation: Option<&AtomicBool>,
     make_bytes: impl FnOnce() -> Result<Vec<u8>>,
-) -> Result<()> {
+) -> Result<Vec<u8>> {
     ensure!(
         path.is_absolute()
             && path
@@ -189,7 +189,7 @@ fn save(
                 }
             })?;
     }
-    Ok(())
+    Ok(bytes)
 }
 
 #[cfg(test)]

@@ -41,6 +41,7 @@ pub(crate) mod health;
 pub(crate) mod magnet_progress;
 pub(crate) mod pieces;
 pub(crate) mod create;
+pub(crate) mod seed;
 pub(crate) mod share;
 pub(crate) mod scenes;
 mod disk_failure;
@@ -1337,6 +1338,7 @@ impl Engine {
             );
         }
         let _lock = self.mutations.lock().await;
+        ensure!(!self.session.has_temporary_seed(hash), seed::SEED_BUSY);
         if let Some(handle) = self.session.get(hash.into()) {
             return Ok(ImportAttempt::Added(ImportResult { id: handle.id(), created: false }));
         }
@@ -1481,6 +1483,7 @@ impl Engine {
                 }
             }
         }
+        ensure!(!self.session.has_temporary_seed(hash), seed::SEED_BUSY);
         if let Some(torrent) = self.session.get(hash.into()) {
             let review = DuplicateImport::new(self, &torrent, trackers.iter());
             return Ok(Some(MagnetLookup::Existing(review)));

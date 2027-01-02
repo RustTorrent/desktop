@@ -130,6 +130,8 @@ impl ManagedTorrentLocked {
 
 #[derive(Default)]
 pub(crate) struct ManagedTorrentOptions {
+    /// Private lifetime of a read-only source, including its initial check.
+    pub seed_token: Option<CancellationToken>,
     pub force_tracker_interval: Option<Duration>,
     pub peer_connect_timeout: Option<Duration>,
     pub peer_read_write_timeout: Option<Duration>,
@@ -280,7 +282,10 @@ impl ManagedTorrentShared {
     pub(crate) fn open_storage(&self, metadata: &TorrentMetadata) -> anyhow::Result<Box<dyn crate::storage::TorrentStorage>> {
         let storage = self.storage_factory.create_and_init(self, metadata)?;
         self.reconnecting_storage.store(false, Ordering::Release);
-        if !self.output_folder_initialized() && self.output_folder().is_dir() {
+        if self.options.seed_token.is_none()
+            && !self.output_folder_initialized()
+            && self.output_folder().is_dir()
+        {
             self.output_folder_initialized.store(true, Ordering::Relaxed);
         }
         Ok(storage)
@@ -644,6 +649,13 @@ impl ManagedTorrent {
             .upgrade()
             .context("session is dead, cannot start torrent")?;
         let mut g = self.locked.write();
+        let lifetime = self
+            .shared
+            .options
+            .seed_token
+            .as_ref()
+            .unwrap_or_else(|| session.cancellation_token());
+        anyhow::ensure!(!lifetime.is_cancelled(), "torrent is stopping");
         anyhow::ensure!(
             !matches!(&g.state, ManagedTorrentState::Error(e) if e.is::<manual_recheck::ScanFailure>()),
             "manual verification must be retried before resuming"
@@ -673,7 +685,7 @@ impl ManagedTorrent {
         if matches!(&g.state, ManagedTorrentState::Initializing(i) if i.manual_control.is_some()) {
             return Ok(());
         }
-        let cancellation_token = session.cancellation_token().child_token();
+        let cancellation_token = lifetime.child_token();
 
         _start(
             self,

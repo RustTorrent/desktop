@@ -15,7 +15,7 @@ use tracing::{info, trace, warn};
 use crate::{
     api::TorrentIdOrHash,
     bitv::BitV,
-    bitv_factory::BitVFactory,
+    bitv_factory::{BitVFactory, NonPersistentBitVFactory},
     chunk_tracker::{ChunkTracker, compute_selected_pieces},
     file_ops::FileOps,
     type_aliases::{BF, FileStorage},
@@ -203,13 +203,19 @@ impl TorrentStateInitializing {
 
     pub(super) async fn check_with(&self, start_paused: bool, validate: impl FnOnce() -> anyhow::Result<()>) -> anyhow::Result<TorrentStatePaused> {
         let id: TorrentIdOrHash = self.shared.info_hash.into();
-        let bitv_factory = self
-            .shared
-            .session
-            .upgrade()
-            .context("session is dead")?
-            .bitv_factory
-            .clone();
+        let temporary = self.shared.options.seed_token.is_some();
+        // An original is verified from scratch and can never load, invalidate
+        // or replace a saved transfer's fast-resume bitmap.
+        let bitv_factory: Arc<dyn BitVFactory> = if temporary {
+            Arc::new(NonPersistentBitVFactory {})
+        } else {
+            self.shared
+                .session
+                .upgrade()
+                .context("session is dead")?
+                .bitv_factory
+                .clone()
+        };
         let manual = self.manual_was_complete.is_some();
         let have_pieces = if manual {
             // The caller already invalidated the saved map before starting.
@@ -296,7 +302,20 @@ impl TorrentStateInitializing {
         self.shared
             .spawner
             .block_in_place_with_semaphore(|| {
-                if manual || (start_paused && self.files.can_grow_on_write()) { return Ok(()); }
+                if temporary {
+                    // The piece scan visited every non-empty file. Validate the
+                    // remaining names through the same read-only storage path.
+                    for (index, file) in self.metadata.file_infos.iter().enumerate() {
+                        if file.len == 0 {
+                            anyhow::ensure!(!self.is_pause_requested(), "sharing stopped");
+                            self.files.pread_exact(index, 0, &mut [])?;
+                        }
+                    }
+                    return Ok(());
+                }
+                if manual || (start_paused && self.files.can_grow_on_write()) {
+                    return Ok(());
+                }
                 for (idx, fi) in self.metadata.file_infos.iter().enumerate() {
                     if self
                         .only_files
