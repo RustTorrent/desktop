@@ -246,6 +246,7 @@ pub(super) enum Dialog {
     Move(MoveReview),
     Share(ShareDialog),
     Activity(super::activity::Panel),
+    FindFiles(Box<super::file_finder::Finder>),
     Create(Box<creator::Creator>),
     Scenes(super::saved_scenes::Browser),
     ChooseMedia(super::media_playback::Review),
@@ -514,6 +515,9 @@ impl LibraryUi {
         if let Dialog::Create(editor) = dialog {
             return editor.show(ui, d, opening, can_cancel);
         }
+        if let Dialog::FindFiles(finder) = dialog {
+            return finder.show(ui, self, d, opening);
+        }
         let mut focus_duplicate_view = false;
         let mut play_from_row = None;
         let group_limits = matches!(dialog, Dialog::SpeedLimits(e) if e.grouped());
@@ -561,7 +565,7 @@ impl LibraryUi {
         let settings_page = matches!(dialog, Dialog::Settings(_));
         let mut body = |ui: &mut Ui| {
             ui.add_enabled_ui(!self.busy, |ui| match &mut *dialog {
-                Dialog::Create(_) => unreachable!("creator owns its controls"),
+                Dialog::Create(_) | Dialog::FindFiles(_) => unreachable!("dedicated controls"),
                 Dialog::Activity(panel) => {
                     let height = if detached { body_height } else { body_height.min(356.) };
                     panel.body(ui, &d.engine, height);
@@ -1006,7 +1010,7 @@ impl LibraryUi {
                         });
                     }
                 }
-                Dialog::Create(_) | Dialog::Share(_) => unreachable!("dedicated footer"),
+                Dialog::Create(_) | Dialog::FindFiles(_) | Dialog::Share(_) => unreachable!("dedicated footer"),
                 Dialog::Rename(editor) => {
                     if ok {
                         closed = self.save_library_name(d, editor);

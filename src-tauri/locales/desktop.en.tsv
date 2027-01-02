@@ -168,6 +168,16 @@ En pausa	Paused
 Completadas	Completed
 Transferencias	Transfers
 Buscar transferencia	Search transfers
+Buscar en todos los archivos	Search all files
+Ctrl+Mayús+F	Ctrl+Shift+F
+Nombre, carpeta o extensión (*.mkv)	Name, folder or extension (*.mkv)
+Vuelve a la biblioteca para mostrar un archivo.	Return to the library to show a file.
+La transferencia ha cambiado. Revisa los resultados.	The transfer changed. Check the results again.
+Buscando archivos…	Searching files…
+No se pudo completar la búsqueda.	Could not finish searching.
+Añade un torrent para buscar en sus archivos.	Add a torrent to search its files.
+Prueba con otra carpeta o extensión.	Try a different folder or extension.
+Sin metadatos ({0})	Missing metadata ({0})
 Buscar transferencia (F3)	Search transfers (F3)
 Vista	View
 Densidad de filas	Row density

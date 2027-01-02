@@ -168,6 +168,16 @@ En pausa	En pause
 Completadas	Terminés
 Transferencias	Transferts
 Buscar transferencia	Rechercher un transfert
+Buscar en todos los archivos	Rechercher dans tous les fichiers
+Ctrl+Mayús+F	Ctrl+Maj+F
+Nombre, carpeta o extensión (*.mkv)	Nom, dossier ou extension (*.mkv)
+Vuelve a la biblioteca para mostrar un archivo.	Revenez à la bibliothèque pour afficher un fichier.
+La transferencia ha cambiado. Revisa los resultados.	Le transfert a changé. Vérifiez les résultats.
+Buscando archivos…	Recherche de fichiers…
+No se pudo completar la búsqueda.	La recherche a échoué.
+Añade un torrent para buscar en sus archivos.	Ajoutez un torrent pour rechercher ses fichiers.
+Prueba con otra carpeta o extensión.	Essayez un autre dossier ou une autre extension.
+Sin metadatos ({0})	Métadonnées absentes ({0})
 Buscar transferencia (F3)	Rechercher un transfert (F3)
 Vista	Affichage
 Densidad de filas	Densité des lignes

@@ -83,6 +83,7 @@ pub(super) enum Icon {
     Bookmark,
     Bell,
     Search,
+    FindFiles,
     Play,
 }
 
@@ -411,6 +412,12 @@ pub(super) fn icon(ui: &Ui, rect: Rect, kind: Icon, color: Color32) {
             for (x, y) in [(-5., 0.), (5., -5.), (5., 5.)] {
                 painter.circle_stroke(p(x, y), 2.25, s);
             }
+        }
+        Icon::FindFiles => {
+            path(&[(-2., 6.), (-6., 6.), (-6., -7.), (1., -7.), (5., -3.), (5., -2.)]);
+            path(&[(0., -7.), (0., -3.), (5., -3.)]);
+            painter.circle_stroke(p(1.5, 2.), 3., s);
+            path(&[(3.7, 4.2), (6.5, 7.)]);
         }
         Icon::Search => {
             painter.circle_stroke(p(-1.5, -1.5), 4.5, s);

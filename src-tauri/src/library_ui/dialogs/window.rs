@@ -13,6 +13,7 @@ pub(in crate::library_ui) struct DialogWindow {
     initial_size: Option<(&'static str, egui::Vec2)>,
     measure_move_list: bool,
     dock_blocked: bool,
+    embedded_player: bool,
     // Only valid while a detached editor is drawing with the manager swapped out.
     pub(super) install_block: Option<InstallBlock>,
 }
@@ -70,6 +71,9 @@ impl EditorSlot {
     ) {
         // The manager and unpainted siblings are inaccessible after exchange.
         self.window.dock_blocked = library.dialog.is_some() || library.busy;
+        // Video in a separate window prevents an update but leaves the
+        // library available as the destination of a file search.
+        self.window.embedded_player = embedded_player;
         self.window.install_block = embedded_player.then_some(InstallBlock::Player)
             .or_else(|| library.install_block(false))
             .or_else(|| (!later_editors.is_empty()).then_some(InstallBlock::Editor));
@@ -77,6 +81,7 @@ impl EditorSlot {
         draw(library);
         self.exchange(library);
         self.window.install_block = None;
+        self.window.embedded_player = false;
     }
 
     pub(in crate::library_ui) fn is_open(&self) -> bool {
@@ -92,6 +97,10 @@ impl EditorSlot {
 }
 
 impl DialogWindow {
+    pub(in crate::library_ui) fn can_reveal_file(&self) -> bool {
+        !self.dock_blocked && !self.embedded_player
+    }
+
     fn attach_matching_request(&mut self, item: &crate::shell_open::OpenItem, dialog: Option<&Dialog>, busy: bool) -> bool {
         use crate::shell_open::OpenItem;
         if let (OpenItem::Magnet(link), Some(Dialog::Magnet { draft, .. })) = (item, dialog) {
@@ -136,6 +145,7 @@ impl Dialog {
             Self::Share(_) => tr("Compartir transferencia"),
             Self::Create(_) => tr("Crear torrent"),
             Self::Activity(_) => tr("Actividad de la sesión"),
+            Self::FindFiles(_) => tr("Buscar en todos los archivos"),
             Self::Scenes(_) => tr("Escenas guardadas"),
             Self::ChooseMedia(_) => tr("Elegir qué reproducir"),
             Self::SpeedLimits(_) => tr("Límites de velocidad"),
@@ -182,6 +192,7 @@ impl Dialog {
             Self::SpeedLimits(editor) => editor.window_size(),
             Self::Create(_) => vec2(640., 440.),
             Self::Activity(_) => vec2(690., 460.),
+            Self::FindFiles(finder) => finder.preferred_size(),
             Self::Scenes(browser) => vec2(560., browser.window_height()),
             Self::ChooseMedia(review) => vec2(550., review.picker.window_height()),
             Self::Remove(removal) if removal.single_name().is_some() => vec2(600., 278.),
@@ -193,7 +204,7 @@ impl Dialog {
     fn same_editor(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Activity(_), Self::Activity(_)) | (Self::Create(_), Self::Create(_)) => true,
-            (Self::Settings(_), Self::Settings(_)) => true,
+            (Self::FindFiles(_), Self::FindFiles(_)) | (Self::Settings(_), Self::Settings(_)) => true,
             (Self::Rename(a), Self::Rename(b)) => a.target.same_instance(&b.target),
             (
                 Self::Category(CategoryEditor::Name { previous: Some(a), .. }),
@@ -557,6 +568,7 @@ impl LibraryUi {
                 Dialog::Share(_) => vec2(360., 190.),
                 Dialog::Create(_) => vec2(520., 395.),
                 Dialog::Activity(_) => vec2(500., 375.),
+                Dialog::FindFiles(_) => vec2(412., 256.),
                 Dialog::ChooseMedia(_) => vec2(360., 230.),
                 Dialog::SpeedLimits(ref editor) if editor.grouped() => vec2(440., 394.),
                 Dialog::SpeedLimits(_) => vec2(390., 397.),
@@ -620,6 +632,15 @@ impl LibraryUi {
                             child.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(actual.x, height)));
                         }
                     }
+                    if let Dialog::FindFiles(finder) = &dialog && finder.settled() && action == Action::None {
+                        let actual = child.screen_rect().size();
+                        let desired = finder.preferred_size();
+                        if let Some(fit) = child.input(|i| fit_move_page(size, actual, desired, i.viewport())) {
+                            self.dialog_window.initial_size = Some((caption, fit));
+                            child.send_viewport_cmd(egui::ViewportCommand::InnerSize(fit));
+                            child.request_repaint_of(egui::ViewportId::ROOT);
+                        }
+                    }
                     if let Dialog::Move(review) = &dialog && action == Action::None {
                         let measure = std::mem::take(&mut self.dialog_window.measure_move_list);
                         if !was_browsing && review.browsing() {
@@ -650,7 +671,7 @@ impl LibraryUi {
                 Dialog::Share(_) => 480.,
                 Dialog::Rename(_) => 460.,
                 Dialog::Create(_) => 610.,
-                Dialog::Activity(_) => 660.,
+                Dialog::Activity(_) | Dialog::FindFiles(_) => 660.,
                 Dialog::ChooseMedia(_) => 520.,
                 Dialog::SpeedLimits(ref editor) if editor.grouped() => 552.,
                 Dialog::SpeedLimits(_) => 430.,
@@ -658,13 +679,25 @@ impl LibraryUi {
                 _ => 570.,
             };
             let picker = matches!(&dialog, Dialog::Import(_) | Dialog::Files { .. });
-            let modal = egui::Modal::new(egui::Id::new(("dialogo-biblioteca", caption)))
+            let finder = matches!(&dialog, Dialog::FindFiles(_));
+            let id = egui::Id::new(("dialogo-biblioteca", caption));
+            let mut modal = egui::Modal::new(id);
+            // Keep the query and first match still as the number of matches changes.
+            let top = (ctx.screen_rect().height() * 0.14).clamp(16., 128.);
+            if finder {
+                let area = egui::Modal::default_area(id)
+                    .anchor(egui::Align2::CENTER_TOP, vec2(0., top));
+                modal = modal.area(area);
+            }
+            let modal = modal
                 .backdrop_color(Color32::from_black_alpha(54))
                 .frame(Frame::popup(ctx.style().as_ref()).inner_margin(15))
                 .show(ctx, |ui| {
                     let room = ctx.screen_rect().size() - vec2(56., 56.);
                     ui.set_width(room.x.clamp(240., width));
-                    if picker {
+                    if finder {
+                        ui.set_max_height((room.y - top).max(0.));
+                    } else if picker {
                         // Area remembers the size of a short search or review. Its
                         // old height must not cap the outer scroll area when the
                         // full list returns. Only the rows should scroll if the
@@ -785,7 +818,7 @@ impl LibraryUi {
                                 .truncate()).on_hover_text(title);
                         });
                     }
-                    Dialog::Create(_) => {
+                    Dialog::Create(_) | Dialog::FindFiles(_) => {
                         ui.allocate_ui_with_layout(vec2(width, CONTROL_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
                             ui.heading(RichText::new(caption).size(20.).color(colors.ink));
                         });

@@ -1,5 +1,14 @@
 # RustTorrent changelog
 
+## 0.208.0 — 2027-01-02
+
+### Search all files on Windows x64
+
+- Open [Search all files](README.md#find-a-file-across-all-transfers) with **Ctrl+Shift+F** or the file and magnifier button beside the transfer search. Browse the whole library in pages of 100 files, including files you skipped.
+- Combine words from folder and file names with several extension filters. For example, `coast *.mkv *.mp4` finds MKV or MP4 files whose paths contain “coast”.
+- Use the transfer name, relative folder and size to tell identical filenames apart. Click a result or press **↓** and **Enter** to reveal the file in its original folder in **Files**. Detaching the search preserves the query.
+- Search local torrent metadata in the background. Changing the query cancels the previous scan. Looking up a file leaves the transfer’s pause state and selected files unchanged.
+
 ## 0.207.1 — 2027-01-02
 
 ### Resume sharing after an automatic pause on Windows x64

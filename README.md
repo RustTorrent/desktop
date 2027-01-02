@@ -76,6 +76,14 @@ Press **F1** for a guided tour of the library or player.
 
 Windows can turn off your display while you watch a film without touching the mouse. RustTorrent asks Windows to keep the screen on while a local video advances. Pause or minimize the player to release the request. To check it, right-click the picture and look for **Prevent sleep** in **Playback statistics**. You can turn it off under **Settings → Playback → Keep the screen on**.
 
+### Find a file across all transfers
+
+Press **Ctrl+Shift+F** or choose **Search all files** beside the transfer search. Leave the field empty to browse. To find videos from a folder called Coast, type `coast *.mkv *.mp4`. A filename like `notes.mkv.txt` stays out of the results.
+
+Each result shows the file, its transfer name, the folder if present and the size. Click a result or use **↓** and **Enter** to see it in **Files**. Press **Esc** to close the search without changing the selection.
+
+The search includes skipped files and transfers hidden by a category or filter. It reads the local file lists already available to RustTorrent. Opening a result leaves the download and its file priorities alone. [Search examples](https://rusttorrent.com/features/#search-files)
+
 ### Share ratio and automatic pause
 
 Hover over a library row to see **Transfer totals**. Under **View → Sort by**, choose **Received**, **Sent** or **Ratio**. The ratio divides bytes sent by bytes received from peers. A dash means no data has arrived from peers. A ratio of **0.00** means you have received data and sent none.

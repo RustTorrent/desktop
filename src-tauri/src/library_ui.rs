@@ -8,6 +8,7 @@ mod categories;
 mod continue_watching;
 mod dialogs;
 mod file_priority;
+mod file_finder;
 mod inspector;
 mod manifest;
 mod media_playback;
@@ -233,7 +234,7 @@ mod keyboard_tests {
         }
         let mut actions = Vec::new();
         let _ = ctx.run(input, |ctx| {
-            filter_space_repeats(ctx);
+            filter_activation_repeats(ctx);
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut String::new()).id(egui::Id::new("buscar")));
                 for id in order {
@@ -260,8 +261,8 @@ mod keyboard_tests {
             (Key::Delete, RowAction::Remove),
         ] {
             assert_eq!(frame(&ctx, [12, 7], Some(key)), vec![(12, expected)]);
-            if key == Key::Space {
-                assert!(frame(&ctx, [12, 7], Some(Key::Space)).is_empty(), "Space is still down");
+            if matches!(key, Key::Space | Key::Enter) {
+                assert!(frame(&ctx, [12, 7], Some(key)).is_empty(), "{key:?} is still down");
             }
         }
         ctx.memory_mut(|m| m.request_focus(egui::Id::new("buscar")));
@@ -329,13 +330,13 @@ fn transfer_control(state: &str) -> (Icon, &'static str) {
     }
 }
 
-// A key press is a single decision. In particular, a held Space must not
-// resume the download immediately after cancelling its wait.
-fn filter_space_repeats(ctx: &Context) {
+// A held Space must not resume a cancelled wait. A held Enter after
+// revealing a search result must not start playback in the library.
+fn filter_activation_repeats(ctx: &Context) {
     // egui synthesizes a click on a focused widget before the table sees
     // the shortcut. Keep Text events intact for fields such as search.
     ctx.input_mut(|i| i.events.retain(|event| !matches!(event,
-        egui::Event::Key { key: Key::Space, pressed: true, repeat: true, .. }
+        egui::Event::Key { key: Key::Space | Key::Enter, pressed: true, repeat: true, .. }
     )));
 }
 
@@ -514,7 +515,7 @@ pub(crate) struct LibraryUi {
     download_now: queue::PromotionButton,
     copy_notice: Option<(CopyNotice, Instant)>,
     notice_row: Option<String>,
-    playback_file_to_reveal: Option<(usize, String, usize)>,
+    playback_file_to_reveal: Option<(usize, String, usize, Option<TransferTarget>)>,
     // An explicit visit from the player lasts until the user returns, closes
     // the inspector or changes transfer. Never carry it into the next film.
     player_inspection: Option<std::sync::Weak<crate::WatchFile>>,
@@ -1110,7 +1111,7 @@ impl LibraryUi {
         match target {
             crate::watch::InspectorTarget::File | crate::watch::InspectorTarget::Recovery => {
                 self.tab = Tab::Files;
-                self.playback_file_to_reveal = Some((file.id, file.hash.clone(), file.index));
+                self.playback_file_to_reveal = Some((file.id, file.hash.clone(), file.index, None));
             }
             crate::watch::InspectorTarget::Peers { offset } => {
                 self.tab = offset.map_or(Tab::Peers, |offset| Tab::PeersAt { file: file.index, offset });
@@ -1125,10 +1126,11 @@ impl LibraryUi {
         true
     }
 
-    fn reveal_pending_playback_file(&mut self) {
-        let Some((id, hash, index)) = &self.playback_file_to_reveal else { return };
+    fn reveal_pending_playback_file(&mut self, desktop: &Desktop) {
+        let Some((id, hash, index, target)) = &self.playback_file_to_reveal else { return };
         if self.selected != Some(*id) || self.transfers.primary.as_ref() != Some(hash)
             || self.tab != Tab::Files || self.transfers.hashes.len() != 1
+            || target.as_ref().is_some_and(|target| target.resolve(&desktop.engine).is_err())
         {
             self.playback_file_to_reveal = None;
             return;
@@ -1140,8 +1142,9 @@ impl LibraryUi {
         if let Some(detail) = &self.detail
             && detail.id == *id && detail.hash == *hash && detail.loaded_tab == Tab::Files
         {
-            self.explorer.reveal_file(detail, *index);
-            self.playback_file_to_reveal = None;
+            if self.explorer.reveal_file(detail, *index) || target.is_none() {
+                self.playback_file_to_reveal = None;
+            }
         }
     }
 
@@ -1466,7 +1469,7 @@ impl LibraryUi {
             self.start_library_guide(ctx);
         }
         if self.library_active() && !self.guide.active() {
-            filter_space_repeats(ctx);
+            filter_activation_repeats(ctx);
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::O)) {
                 self.pick(ctx, d);
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::L)) {
@@ -1475,6 +1478,8 @@ impl LibraryUi {
                 self.settings(d);
             } else if !egui::Popup::is_any_open(ctx) && dialogs::creator::shortcut(ctx) {
                 self.new_creator();
+            } else if !egui::Popup::is_any_open(ctx) && file_finder::shortcut(ctx) {
+                self.open_file_finder();
             } else if !egui::Popup::is_any_open(ctx) && activity::shortcut(ctx) {
                 self.open_session_activity();
             } else if !ctx.wants_keyboard_input() && !egui::Popup::is_any_open(ctx) {
@@ -1586,7 +1591,7 @@ impl LibraryUi {
         if self.inspected_playback_index().is_none() {
             self.player_inspection = None;
         }
-        self.reveal_pending_playback_file();
+        self.reveal_pending_playback_file(d);
         let search_keys = self.library_active() && !self.guide.active() && !egui::Popup::is_any_open(ctx);
         let global_find = search_keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F3));
         let mut find = search_keys && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::F)
@@ -1958,7 +1963,7 @@ impl LibraryUi {
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let text = ui.painter().layout_no_wrap(label.to_owned(), font, colors.ink).size().x;
                 let gap = ui.spacing().item_spacing.x;
-                let width = (ui.available_width() - text - 2. * TEXT_BUTTON_INSET - 12. - 2. * gap)
+                let width = (ui.available_width() - text - 2. * TEXT_BUTTON_INSET - 12. - CONTROL_HEIGHT - 3. * gap)
                     .clamp(92., 196.);
                 if !egui::Popup::is_any_open(ctx) && !self.guide.active() {
                     enter_results = down_from_search(ui, search_id, &mut self.search_composing);
@@ -1966,6 +1971,9 @@ impl LibraryUi {
                 search_changed = transfer_search::field(ui, search_id, &mut self.search, width);
                 if search_changed {
                     self.sync_transfer_selection();
+                }
+                if file_finder::open_button(ui).clicked() {
+                    self.open_file_finder();
                 }
                 // Reserve the space below Search for the child menu. If it
                 // opens to the left it covers the direction button.

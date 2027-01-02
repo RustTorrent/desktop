@@ -30,6 +30,7 @@ use crate::stream::MediaServer;
 use crate::trackers::{TrackerList, parse_selection};
 pub use librqbit::file_info::FilePriority;
 mod duplicate;
+pub(crate) mod file_finder;
 pub(crate) use duplicate::DuplicateImport;
 mod metainfo_recovery;
 pub(crate) use metainfo_recovery::MissingMetainfo;

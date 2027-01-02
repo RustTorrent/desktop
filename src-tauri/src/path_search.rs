@@ -49,6 +49,20 @@ impl PathIndex {
         query: &str,
         positions: impl Iterator<Item = usize> + 'a,
     ) -> impl Iterator<Item = usize> + 'a {
+        let query = PathQuery::new(query);
+        positions.filter(move |&i| query.matches_key(&self.keys[i]))
+    }
+}
+
+/// The inspector searches a persistent index. The library finder uses the
+/// same rules on one path at a time so a search never indexes every torrent.
+pub(crate) struct PathQuery {
+    words: Vec<Box<str>>,
+    suffixes: Vec<Box<str>>,
+}
+
+impl PathQuery {
+    pub(crate) fn new(query: &str) -> Self {
         let mut words: Vec<Box<str>> = Vec::new();
         let mut suffixes: Vec<Box<str>> = Vec::new();
         for token in search_key(query).split_whitespace() {
@@ -61,14 +75,19 @@ impl PathIndex {
                 words.push(Box::from(token));
             }
         }
-        positions.filter(move |&i| {
-            let path = &self.keys[i];
-            let matches_type = suffixes.is_empty() || suffixes.iter().any(|suffix| {
-                path.strip_suffix(suffix.as_ref())
-                    .is_some_and(|stem| !stem.is_empty() && !stem.ends_with('/'))
-            });
-            matches_type && words.iter().all(|word| path.contains(word.as_ref()))
-        })
+        Self { words, suffixes }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.words.is_empty() && self.suffixes.is_empty()
+    }
+
+    pub(crate) fn matches_key(&self, path: &str) -> bool {
+        let matches_type = self.suffixes.is_empty() || self.suffixes.iter().any(|suffix| {
+            path.strip_suffix(suffix.as_ref())
+                .is_some_and(|stem| !stem.is_empty() && !stem.ends_with('/'))
+        });
+        matches_type && self.words.iter().all(|word| path.contains(word.as_ref()))
     }
 }
 

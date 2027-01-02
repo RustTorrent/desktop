@@ -3,6 +3,29 @@ use crate::{engine::Engine, network_settings::NetworkSettings};
 use std::{cell::RefCell, rc::Rc};
 
 #[test]
+fn detached_file_search_can_reveal_beside_a_separate_player_but_cannot_interrupt_it_for_an_update() {
+    let mut library = LibraryUi::new();
+    library.loaded = true;
+    let mut finder = EditorSlot::default();
+    finder.with_editor(&mut library, true, &[], |current| {
+        assert!(!current.dialog_window.can_reveal_file());
+        assert_eq!(current.install_block(false), Some(InstallBlock::Player));
+    });
+    library.detached_file = Some(Arc::new(crate::WatchFile {
+        id: 1, index: 0, hash: "ab".repeat(20), name: "Coast.mkv".into(), audio_only: false,
+    }));
+    finder.with_editor(&mut library, false, &[], |current| {
+        assert!(current.dialog_window.can_reveal_file());
+        assert_eq!(current.install_block(false), Some(InstallBlock::Player));
+    });
+    library.new_magnet(String::new());
+    finder.with_editor(&mut library, false, &[], |current| {
+        assert!(!current.dialog_window.can_reveal_file());
+    });
+    assert!(library.detached_file.is_some());
+}
+
+#[test]
 fn detached_settings_checks_the_player_manager_and_both_sides_of_the_editor_list_before_installing() {
     let mut library = LibraryUi::new();
     library.loaded = true;
