@@ -1121,9 +1121,9 @@ struct PeerHandler {
 }
 
 impl PeerConnectionHandler for &'_ PeerHandler {
-    fn on_first_request_sent(&self, index: u32) {
+    fn on_request_sent(&self, index: u32) {
         if let Some(piece) = self.state.lengths.validate_piece_index(index)
-            && let Ok(pieces) = self.state.lock_read("first block sent").get_pieces()
+            && let Ok(pieces) = self.state.lock_read("block request sent").get_pieces()
             && let Some(owner) = pieces.get_inflight(piece)
         {
             owner.request_sent(self.addr);
@@ -1778,8 +1778,15 @@ impl PeerHandler {
 
                 aframe!(self.wait_for_request_slot()).await;
 
-                if !still_owns() {
-                    break;
+                {
+                    let state = self.state.lock_read("check missing chunk");
+                    let pieces = state.get_pieces()?;
+                    if !pieces.owns_download(next, handle) {
+                        break;
+                    }
+                    if pieces.chunks().is_chunk_stored(&chunk) {
+                        continue;
+                    }
                 }
                 self.state
                     .shared
@@ -1809,8 +1816,12 @@ impl PeerHandler {
                 }
                 let sent = self.state.peers.with_live_mut(handle, "add chunk request", |live| {
                     let state = self.state.lock_read("dispatch chunk");
-                    if !state.get_pieces().is_ok_and(|pieces| pieces.owns_download(next, handle)) {
+                    let Ok(pieces) = state.get_pieces() else { return Dispatch::Disconnected };
+                    if !pieces.owns_download(next, handle) {
                         return Dispatch::Reassigned;
+                    }
+                    if pieces.chunks().is_chunk_stored(&chunk) {
+                        return Dispatch::Continue;
                     }
                     if !live.add_inflight_request(chunk) {
                         warn!(
@@ -2000,7 +2011,10 @@ impl PeerHandler {
                         debug!("piece={} was done by someone else, ignoring", piece.index);
                         return Ok(());
                     }
-                    Some(ChunkMarkingResult::NotCompleted) => None,
+                    Some(ChunkMarkingResult::NotCompleted) => {
+                        g.get_pieces_mut()?.block_stored(chunk_info.piece_index);
+                        None
+                    }
                     None => {
                         anyhow::bail!(
                             "bogus data received: {:?}, cannot map this to a chunk, dropping peer",
@@ -2014,7 +2028,7 @@ impl PeerHandler {
             // per-piece lock nor the torrent lock is held during the disk read.
             drop(ppl_guard);
 
-            let full_piece_download_time = match full_piece_download_time {
+            let (full_piece_download_time, mixed) = match full_piece_download_time {
                 Some(t) => t,
                 None => return Ok(()),
             };
@@ -2056,8 +2070,10 @@ impl PeerHandler {
                         Ordering::Relaxed,
                     );
 
-                    // Per-peer piece counters.
-                    counters.on_piece_completed(piece_len, full_piece_download_time);
+                    // A partial contributor has no full-piece speed sample.
+                    if !mixed {
+                        counters.on_piece_completed(piece_len, full_piece_download_time);
+                    }
                     state.peers.reset_peer_backoff(addr);
 
                     trace!(piece = index, "successfully downloaded and verified");
@@ -2065,6 +2081,11 @@ impl PeerHandler {
                     state.on_piece_completed(chunk_info.piece_index)?;
 
                     state.transmit_haves(chunk_info.piece_index);
+                }
+                false if mixed => {
+                    // The failed piece is already requeued for a clean,
+                    // single-source retry. Do not blame the final sender.
+                    debug!(piece = index, "retrying a mixed piece after checksum failure");
                 }
                 false => {
                     warn!(

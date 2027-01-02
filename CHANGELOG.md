@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.211.0 — 2027-01-02
+
+### Resume a partly received piece on Windows x64
+
+- Let a new peer supply the missing blocks when a video stops partway through a piece. Keep the blocks already written, even when they arrived out of order.
+- Restart the two-second wait when data arrives. Exclude time spent waiting for a request slot, a local speed limit or a disk write. Sending more requests while one is still waiting does not reset the timer.
+- Verify the entire piece before playing or sharing it. If blocks from several sources fail verification, retry the piece from one source without blaming the last sender. [See a two-block example](README.md#resume-a-scene-when-a-peer-stops-responding).
+
 ## 0.210.0 — 2027-01-02
 
 ### Recover a stalled scene on Windows x64

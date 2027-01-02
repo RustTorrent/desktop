@@ -76,9 +76,36 @@ async fn two_peer_transfer(root: &Path, paused: bool) -> Result<(Engine, usize, 
     Ok((engine, id, slow, fast))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum OwnerReply {
+    Silent,
+    FirstBlockOnly,
+    CorruptFirstBlock,
+    BothBlocks,
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn stalled_peer_yields_a_blocked_range_to_a_new_peer_without_a_speed_sample() -> Result<()> {
-    use tokio::time::{Instant, sleep, timeout_at};
+    check_blocked_range(OwnerReply::Silent).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_yields_only_the_missing_block_after_a_fresh_timeout() -> Result<()> {
+    check_blocked_range(OwnerReply::FirstBlockOnly).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_mixed_piece_retries_both_blocks_on_the_same_helper_after_a_bad_hash() -> Result<()> {
+    check_blocked_range(OwnerReply::CorruptFirstBlock).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn stalled_peer_timer_keeps_a_source_that_continues_to_deliver_blocks() -> Result<()> {
+    check_blocked_range(OwnerReply::BothBlocks).await
+}
+
+async fn check_blocked_range(reply: OwnerReply) -> Result<()> {
+    use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 
     const REQUEST: u8 = 6;
     const CANCEL: u8 = 8;
@@ -103,44 +130,103 @@ async fn stalled_peer_yields_a_blocked_range_to_a_new_peer_without_a_speed_sampl
         engine.resume_confirmed(id, &hash).await?;
 
         // The helper gets no other work and sends no more announcements.
-        // It must recheck the silent owner without a disconnect or a speed sample.
+        // It must recheck the owner without a disconnect or a speed sample.
         let mut owner = accept_peer(&slow, ONLY_TARGET).await?;
         expect_block(&mut owner, REQUEST, TARGET, 0).await?;
-        let started = Instant::now();
+        let first_request = Instant::now();
         let mut helper = accept_peer(&fresh, ONLY_TARGET).await?;
-        timeout_at(started + Duration::from_millis(4500), async {
-            expect_block(&mut helper, REQUEST, TARGET, 0).await?;
-            // The client timestamps dispatch slightly before the socket is read.
-            assert!(started.elapsed() >= Duration::from_millis(1900), "premature handoff");
-            expect_block(&mut owner, CANCEL, TARGET, 0).await
-        }).await.context("the new source waited for the five-second idle timer")??;
-        assert!(activity.still_downloading_at(offset));
-
-        // A late, wrong block from the original connection must be ignored.
-        // Wait until it reached the wire counters before the helper sends any data.
-        supply(&mut owner, TARGET, 0, 99).await?;
         let live = handle.live().context("missing live download")?;
         let address = slow.local_addr()?.to_string();
-        loop {
-            let stats = live.per_peer_stats_snapshot(Default::default());
-            let old = stats.peers.get(&address).context("original peer disconnected")?;
-            if old.counters.fetched_chunks == 1 {
-                assert_eq!(old.counters.times_stolen_from_me, 1);
-                break;
+        let (missing, requested) = if reply == OwnerReply::Silent {
+            (0, first_request)
+        } else {
+            // The one-request window prevents the second request from going
+            // out until the first block arrives. Each delay is below two
+            // seconds, but together they cross the original deadline.
+            sleep_until(first_request + Duration::from_millis(1250)).await;
+            assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 2);
+            let first_byte = if reply == OwnerReply::CorruptFirstBlock { 98 } else { 3 };
+            supply(&mut owner, TARGET, 0, first_byte).await?;
+            expect_block(&mut owner, REQUEST, TARGET, BLOCK).await?;
+            (BLOCK, Instant::now())
+        };
+
+        if reply == OwnerReply::BothBlocks {
+            sleep_until(requested + Duration::from_millis(1250)).await;
+            assert!(first_request.elapsed() > Duration::from_secs(2));
+            assert!(activity.still_downloading_at(offset));
+            assert!(!handle.file_byte_verified(0, offset));
+            assert_eq!(handle.payload_totals(), (u64::from(BLOCK), 0));
+            supply(&mut owner, TARGET, BLOCK, 3).await?;
+        } else {
+            timeout_at(requested + Duration::from_millis(4500), async {
+                // The very first request to the helper must skip any saved block.
+                expect_block(&mut helper, REQUEST, TARGET, missing).await?;
+                // Dispatch is timestamped slightly before we read the socket.
+                assert!(requested.elapsed() >= Duration::from_millis(1900), "premature handoff");
+                expect_block(&mut owner, CANCEL, TARGET, missing).await
+            }).await.context("the new source waited for the five-second idle timer")??;
+            assert!(activity.still_downloading_at(offset));
+
+            if reply == OwnerReply::CorruptFirstBlock {
+                // The late reply below travels on this same TCP stream. Seeing
+                // it in the counters proves CHOKE was handled before the failed
+                // hash check, leaving only the helper able to retry the piece.
+                owner.write_all(&[0, 0, 0, 1, 0]).await?;
             }
-            sleep(Duration::from_millis(10)).await;
+            // A late, wrong block must reach the wire counters without
+            // contributing to the payload or completing the pending read.
+            supply(&mut owner, TARGET, missing, 99).await?;
+            loop {
+                let stats = live.per_peer_stats_snapshot(Default::default());
+                let old = stats.peers.get(&address).context("original peer disconnected")?;
+                if old.counters.fetched_chunks == 1 + missing / BLOCK {
+                    assert_eq!(old.counters.times_stolen_from_me, 1);
+                    break;
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 2);
+            assert_eq!(handle.payload_totals(), (u64::from(missing), 0));
+            if missing == 0 {
+                supply(&mut helper, TARGET, 0, 3).await?;
+                expect_block(&mut helper, REQUEST, TARGET, BLOCK).await?;
+            }
+            assert!(!handle.file_byte_verified(0, offset));
+            supply(&mut helper, TARGET, BLOCK, 3).await?;
         }
-        assert_eq!(activity.piece_sources(offset).context("unexpected verification")?.announced, 2);
-        assert_eq!(handle.payload_totals(), (0, 0));
-        supply(&mut helper, TARGET, 0, 3).await?;
-        expect_block(&mut helper, REQUEST, TARGET, BLOCK).await?;
-        assert!(!handle.file_byte_verified(0, offset));
-        supply(&mut helper, TARGET, BLOCK, 3).await?;
+        if reply == OwnerReply::CorruptFirstBlock {
+            // Both peers contributed. The helper that supplied the correct
+            // tail must stay online and retry the entire piece from scratch.
+            timeout(Duration::from_secs(3), expect_block(&mut helper, REQUEST, TARGET, 0))
+                .await.context("missing clean retry after a mixed-source hash failure")??;
+            assert!(activity.still_downloading_at(offset));
+            assert_eq!(handle.payload_totals(), (u64::from(LENGTH), 0));
+            assert_eq!(handle.stats().progress_bytes, 0);
+            assert_eq!(live.stats_snapshot().peer_stats.live, 2);
+            supply(&mut helper, TARGET, 0, 3).await?;
+            expect_block(&mut helper, REQUEST, TARGET, BLOCK).await?;
+            assert!(!handle.file_byte_verified(0, offset));
+            assert!(!handle.file_byte_verified(0, end));
+            supply(&mut helper, TARGET, BLOCK, 3).await?;
+        }
         assert_eq!(&response.bytes().await?[..], &vec![3u8; LENGTH as usize][..]);
         assert!(handle.file_byte_verified(0, offset));
-        assert_eq!(handle.payload_totals(), (u64::from(LENGTH), 0));
+        assert!(handle.file_byte_verified(0, end));
+        let attempts = if reply == OwnerReply::CorruptFirstBlock { 2 } else { 1 };
+        assert_eq!(handle.payload_totals(), (u64::from(LENGTH) * attempts, 0));
         assert_eq!(handle.stats().progress_bytes, u64::from(LENGTH));
         assert_eq!(live.stats_snapshot().peer_stats.live, 2);
+        let stats = live.per_peer_stats_snapshot(Default::default());
+        let secondary = &stats.peers[&fresh.local_addr()?.to_string()].counters;
+        let expected = match reply {
+            OwnerReply::Silent => 2,
+            OwnerReply::FirstBlockOnly => 1,
+            OwnerReply::CorruptFirstBlock => 3,
+            OwnerReply::BothBlocks => 0,
+        };
+        assert_eq!(secondary.fetched_chunks, expected);
+        assert_eq!(secondary.times_i_stole, u32::from(expected > 0));
         engine.stop().await;
         Ok(())
     }).await?

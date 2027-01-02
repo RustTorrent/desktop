@@ -80,7 +80,9 @@ Windows can turn off your display while you watch a film without touching the mo
 
 If the picture stops, right-click it and choose **Playback statistics**. **View peers** shows which connected peers have the piece the player needs.
 
-Even a peer that just connected can help. If the first source sends no blocks for two seconds after the request goes out, RustTorrent can switch that piece once to a new source without a speed history. The player resumes when it has enough verified data. If nobody else has the piece, it keeps waiting. [Compare the three cases](https://rusttorrent.com/player/#peer-recovery)
+If a source stops responding, RustTorrent can ask a newly connected peer for the missing blocks. This can happen once after two seconds without progress on a request that has already gone out. If 16 KiB of a 32 KiB piece is on disk, the second peer only needs to send the other 16 KiB.
+
+The player waits for the complete piece to pass verification. If a piece assembled from multiple peers fails, RustTorrent requests a fresh copy from one source. [See which blocks each peer sends](https://rusttorrent.com/player/#peer-recovery)
 
 ### Start a video with a late index
 

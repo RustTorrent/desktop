@@ -16,15 +16,15 @@ pub struct PieceTracker {
 
 enum ActivePiece {
     Downloading(InflightPiece),
-    Verifying,
+    Verifying { mixed: bool },
 }
 
 pub struct InflightPiece {
     pub peer: PeerHandle,     // Which peer "owns" this piece
     pub started: Instant,     // When this owner reserved the piece
-    first_request: OnceLock<Instant>, // First block request written to the socket
-    received: AtomicBool,    // A block from this owner passed the request check
+    progress: Mutex<BlockProgress>, // Sent requests, accepted replies and pending writes
     previous: Option<PeerHandle>, // Last displaced owner, if any
+    inherited_start: Option<Instant>, // Start of a piece assembled from several peers
 }
 ```
 
@@ -97,12 +97,12 @@ QUEUED → IN_FLIGHT → VERIFYING → COMPLETED
    - Returns `AcquireResult::Reserved(p)` or `AcquireResult::Stolen { piece, from_peer }`
 
 2. Chunk requesting:
-   - For each chunk in piece, insert into `inflight_requests`
+   - Skip blocks marked in `chunk_status` before charging either limiter. Check ownership and the block again before inserting into `inflight_requests`.
    - Send Request message to peer
 
 3. Data arrival (`on_incoming_piece`):
    - Remove chunk from `inflight_requests`
-   - Mark chunk complete in `chunk_status`
+   - Record the accepted reply before waiting for disk access. Mark the chunk complete in `chunk_status` after writing it.
    - If all chunks done → verify hash
 
 4. Piece completion
@@ -234,7 +234,11 @@ Care must be taken when modifying state transition logic to maintain this orderi
 5. Check queued pieces of the upcoming file, then the regular file priorities.
 6. Try taking over a download at the three-times threshold. A blocked read retains the 450 ms minimum here.
 
-An idle peer without a sample can take over a blocked read once, after two seconds with no accepted block. Time starts when the first request reaches the socket. Only a matching owner can start that clock or report progress. A first block counts even if its disk write is waiting. Reassignment closes this path for the rest of the reservation. The displaced peer must wait at least two seconds from the replacement's first request before using its own measured average to reclaim the piece.
+An idle peer without a sample can take over a blocked read once, after two seconds without progress on a sent request. The writer reports every successful request, including one that starts at a nonzero offset. Extra pipelined requests leave the timer alone. An accepted block disarms it before waiting for disk. After the write, restart it only if requests remain unanswered. If the next request waits behind a local speed limit, the timer stays off until dispatch. A reply can precede the writer callback, so the outstanding count is signed.
+
+The torrent lock protects ownership. A reservation's progress mutex only covers short reader and writer callbacks inside that lock. No guard crosses an await. A pending write prevents any handoff, including before the storage semaphore grants access. Once progress starts, both the measured and end-of-queue paths respect the same minimum interval.
+
+On a handoff, use the written chunk bitmap to skip saved blocks. These bytes are unavailable to readers and uploads until the full hash matches. Preserve total piece time across sources and omit the mixed result from the final peer's full-piece speed samples. If verification fails, clear all blocks and require one source per attempt until a clean result. Switching sources during this retry discards the partial copy. Only an invalid piece sent entirely by one peer can be attributed to that peer.
 
 A new blocked reader wakes idle peers. A candidate that has the piece sleeps until its earliest eligible retry or the ordinary five-second check, whichever comes first. Availability changes can wake it sooner. An unsent first request gets another check without assuming any network delay.
 

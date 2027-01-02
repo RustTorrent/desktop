@@ -255,6 +255,21 @@ impl ChunkTracker {
         self.have.as_slice()[id.get() as usize]
     }
 
+    /// Only for deciding which bytes to request. A stored block is neither
+    /// readable by a player nor uploadable until the whole piece verifies.
+    pub(crate) fn is_chunk_stored(&self, chunk: &ChunkInfo) -> bool {
+        self.chunk_status[self.lengths.chunk_range(chunk.piece_index)][chunk.chunk_index as usize]
+    }
+
+    pub(crate) fn has_stored_chunks(&self, index: ValidPieceIndex) -> bool {
+        self.chunk_status[self.lengths.chunk_range(index)].any()
+    }
+
+    pub(crate) fn discard_partial_piece(&mut self, index: ValidPieceIndex) {
+        debug_assert!(!self.is_piece_have(index));
+        self.chunk_status[self.lengths.chunk_range(index)].fill(false);
+    }
+
     pub fn mark_piece_broken_if_not_have(&mut self, index: ValidPieceIndex) {
         if self
             .have
@@ -269,9 +284,7 @@ impl ChunkTracker {
         // The user may have deselected the file during a write or a hash check.
         self.queue_pieces
             .set(index.get_usize(), self.selected[index.get_usize()]);
-        if let Some(s) = self.chunk_status.get_mut(self.lengths.chunk_range(index)) {
-            s.fill(false);
-        }
+        self.discard_partial_piece(index);
     }
 
     pub fn mark_piece_downloaded(&mut self, idx: ValidPieceIndex, files: &FileInfos) {
