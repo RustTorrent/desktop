@@ -3,6 +3,7 @@ use crate::bandwidth::Bandwidth;
 use appearance::*;
 use serde::{Deserialize, Serialize};
 
+pub(super) mod creator;
 mod destination;
 mod bookmark;
 mod duplicate;
@@ -241,6 +242,7 @@ pub(super) enum Dialog {
     Move(MoveReview),
     Share(ShareDialog),
     Activity(super::activity::Panel),
+    Create(Box<creator::Creator>),
     Scenes(super::saved_scenes::Browser),
     ChooseMedia(super::media_playback::Review),
     SpeedLimits(transfer_limits::Editor),
@@ -505,6 +507,9 @@ impl LibraryUi {
         let mut speed_target_live = false;
         let enter = ctx.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.shift);
         let mut text_enter = false;
+        if let Dialog::Create(editor) = dialog {
+            return editor.show(ui, d, opening, can_cancel);
+        }
         let mut focus_duplicate_view = false;
         let mut play_from_row = None;
         let group_limits = matches!(dialog, Dialog::SpeedLimits(e) if e.grouped());
@@ -552,6 +557,7 @@ impl LibraryUi {
         let settings_page = matches!(dialog, Dialog::Settings(_));
         let mut body = |ui: &mut Ui| {
             ui.add_enabled_ui(!self.busy, |ui| match &mut *dialog {
+                Dialog::Create(_) => unreachable!("creator owns its controls"),
                 Dialog::Activity(panel) => {
                     let height = if detached { body_height } else { body_height.min(356.) };
                     panel.body(ui, &d.engine, height);
@@ -996,7 +1002,7 @@ impl LibraryUi {
                         });
                     }
                 }
-                Dialog::Share(_) => unreachable!("sharing has its own actions"),
+                Dialog::Create(_) | Dialog::Share(_) => unreachable!("dedicated footer"),
                 Dialog::Rename(editor) => {
                     if ok {
                         closed = self.save_library_name(d, editor);

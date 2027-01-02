@@ -40,6 +40,7 @@ pub(crate) use transfer_limits::TransferLimitEdit;
 pub(crate) mod health;
 pub(crate) mod magnet_progress;
 pub(crate) mod pieces;
+pub(crate) mod create;
 pub(crate) mod share;
 pub(crate) mod scenes;
 mod disk_failure;

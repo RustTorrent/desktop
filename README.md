@@ -10,18 +10,19 @@ RustTorrent is a native Windows torrent client written in Rust. Choose the files
 
 ## Install on Windows
 
-**RustTorrent 0.201.0** installs for your Windows account and includes the player and codecs. A single MSI supports English, Spanish and French. Windows Installer selects the setup language automatically and falls back to English for other languages.
+RustTorrent installs for your Windows account and includes the player and codecs. A single MSI supports English, Spanish and French. Windows Installer selects the setup language automatically and falls back to English for other languages.
 
 For a new profile, setup offers two independent choices. You can start RustTorrent with Windows and [share usage statistics](#usage-statistics). Both start checked. Clear **Share usage statistics** to opt out before the first launch. An upgrade keeps the profile’s existing choices.
 
-1. On the [release page](https://github.com/RustTorrent/desktop/releases/tag/v0.201.0), look for `RustTorrent-0.201.0-windows-x64.msi` and `SHA256SUMS.txt` under **Assets**.
-2. **This MSI has no Windows publisher certificate.** Windows may show an unknown publisher. To check for download corruption, run this command in PowerShell from the folder containing the MSI.
+1. Open the [latest Windows release](https://github.com/RustTorrent/desktop/releases/latest). Under **Assets**, download the file ending in `-windows-x64.msi` and `SHA256SUMS.txt` from the same release.
+2. **Windows may show an unknown publisher.** The MSI has no Windows publisher certificate. To check for download corruption, run these lines in PowerShell. When prompted, paste the full path of the MSI.
 
    ```powershell
-   Get-FileHash .\RustTorrent-0.201.0-windows-x64.msi -Algorithm SHA256
+   $installer = (Read-Host 'Full path of the downloaded MSI').Trim('"')
+   Get-FileHash -LiteralPath $installer -Algorithm SHA256 | Format-List Hash, Path
    ```
 
-   Compare the hash with the MSI entry in `SHA256SUMS.txt`. Stop if they differ. A checksum alone cannot authenticate the publisher.
+   Compare the hash with the line for that exact filename in `SHA256SUMS.txt`. Stop if the file is missing or the hashes differ. To check the [update signature](#verify-the-update-signature) as well, follow the steps below before running the installer.
 3. Run the installer. By default, RustTorrent starts when you sign in to Windows and stays in the system tray when you close the window. Clear the startup checkbox during setup to disable both. You can change each option later in **Settings → Windows**.
 
 ### Updates
@@ -36,14 +37,20 @@ RustTorrent checks for updates at startup and every 24 hours by default. Automat
 
 Installers come from [GitHub Releases](https://github.com/RustTorrent/desktop/releases). Before installation, the updater verifies the package against the [embedded public key](src-tauri/update.pub) and checks the signed version and installer type. This signature is separate from Windows Authenticode.
 
-To check a manually downloaded installer using a trusted checkout of this repository, save the matching release’s `latest.json` beside the MSI. Run the following from the checkout with Python 3.11 or later in a virtual environment.
+For a silent per-user deployment, pass the optional MSI properties `RT_SKIP_STARTUP=1` and `RT_SKIP_USAGE=1` to disable startup and first-run reporting independently. Saved profile choices still apply.
+
+### Verify the update signature
+
+A checksum alone cannot authenticate the publisher. To verify the installer against the public key in a trusted checkout, download `latest.json` from the **same release** as the MSI. Keep both original filenames and save them in the same folder. From the repository root, run these commands in a Python 3.11 or newer virtual environment.
 
 ```powershell
 python -m pip install PyNaCl
-python scripts/verify_windows_release.py .\RustTorrent-0.201.0-windows-x64.msi .\latest.json
+$installer = (Read-Host 'Full path of the downloaded MSI').Trim('"')
+$manifest = Join-Path ([IO.Path]::GetDirectoryName($installer)) 'latest.json'
+python scripts/verify_windows_release.py "$installer" "$manifest"
 ```
 
-For a silent per-user deployment, pass the optional MSI properties `RT_SKIP_STARTUP=1` and `RT_SKIP_USAGE=1` to disable startup and first-run reporting independently. Saved profile choices still apply.
+Check that the script reports the expected version. If verification fails, do not run the installer.
 
 ### Preference backups
 
@@ -85,6 +92,19 @@ Point at a graph to read both speeds at the same instant. With the graph focused
 | Check who has a missing piece | Right-click a transfer and open **Show details → Pieces**. |
 | Keep files when removing a torrent | Choose **Remove transfer… → Remove from library and keep files**. |
 | Exit when the window is hidden | Right-click the RustTorrent icon by the Windows clock and choose **Quit**. |
+
+## Create a torrent
+
+1. Press **Ctrl+N** in the library or choose **Create torrent** beside **Magnet**. Choose **File…** or **Folder…**.
+2. Open **View files…** to check the paths and sizes. Search filters the preview only. To include a subset, put those files in a separate folder and select it as the source.
+3. Leave **Piece size** on **Automatic** or select a size from 16 KiB to 16 MiB. Trackers are optional for public torrents. **Private torrent** requires at least one. Enter up to 256 HTTP, HTTPS or UDP addresses, one per line.
+4. Choose **Create torrent…** and save outside the source folder and RustTorrent’s download folders. You can cancel while RustTorrent reads the data. If the contents change, choose the source again.
+
+The creator skips hidden and system items, names beginning with a dot and empty directories. Choose regular files without links or junctions. Empty files can accompany files containing data. If the `.torrent` itself exceeds 16 MiB, choose larger pieces or split the contents into several torrents.
+
+**Anyone with the v1 `.torrent` can read the names, relative paths, sizes, piece hashes and full tracker addresses.** Check for personal tracker keys before sharing. The private flag controls peer discovery and provides no encryption.
+
+The absolute source path and file contents stay on your computer. Creation leaves the library unchanged and contacts no trackers. To make the data available, someone with a complete copy must seed it.
 
 ## Connections and diagnostics
 
@@ -133,15 +153,18 @@ python scripts/prepare_vlc.py
 npx --yes --package=@tauri-apps/cli@2.13.0 tauri bundle --ci --bundles msi
 ```
 
-Combine the three MSIs from the same build into a single installer. These commands use the default output directory. Adjust `$msi` if you set `CARGO_TARGET_DIR`.
+Combine the three MSIs from the same build into a single installer. PowerShell reads the version from the client’s Cargo manifest and uses the configured target directory.
 
 ```powershell
-$msi = "target/release/bundle/msi"
+$version = python -c "import tomllib; print(tomllib.load(open('src-tauri/Cargo.toml', 'rb'))['package']['version'])"
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the package version.' }
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+$msi = Join-Path $target 'release/bundle/msi'
 python scripts/build_multilingual_msi.py `
-  --english "$msi/RustTorrent_0.201.0_x64_en-US.msi" `
-  --spanish "$msi/RustTorrent_0.201.0_x64_es-ES.msi" `
-  --french "$msi/RustTorrent_0.201.0_x64_fr-FR.msi" `
-  --output "$msi/RustTorrent-0.201.0-windows-x64.msi"
+  --english "$msi/RustTorrent_${version}_x64_en-US.msi" `
+  --spanish "$msi/RustTorrent_${version}_x64_es-ES.msi" `
+  --french "$msi/RustTorrent_${version}_x64_fr-FR.msi" `
+  --output "$msi/RustTorrent-${version}-windows-x64.msi"
 ```
 
 The script checks the package layouts and embeds the Spanish and French translations in the English MSI. It leaves the three inputs in place and requires a new output filename.

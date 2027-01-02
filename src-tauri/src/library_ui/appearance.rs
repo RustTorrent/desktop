@@ -43,6 +43,7 @@ pub(super) enum Icon {
     Plus,
     Open,
     Magnet,
+    Create,
     Pause,
     Queue,
     Reorder,
@@ -352,6 +353,12 @@ pub(super) fn icon(ui: &Ui, rect: Rect, kind: Icon, color: Color32) {
         Icon::Close => {
             path(&[(-4.5, -4.5), (4.5, 4.5)]);
             path(&[(4.5, -4.5), (-4.5, 4.5)]);
+        }
+        Icon::Create => {
+            path(&[(0., 7.), (-6., 7.), (-6., -7.), (1., -7.), (5., -3.), (5., 0.)]);
+            path(&[(0., -7.), (0., -2.), (5., -2.)]);
+            path(&[(4., 1.), (4., 7.)]);
+            path(&[(1., 4.), (7., 4.)]);
         }
         Icon::Magnet => {
             path(&[

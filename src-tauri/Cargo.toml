@@ -1,6 +1,6 @@
 [package]
 name = "rusttorrent"
-version = "0.203.0"
+version = "0.204.0"
 description = "Native desktop torrent client with local media playback"
 edition = "2024"
 rust-version = "1.92"

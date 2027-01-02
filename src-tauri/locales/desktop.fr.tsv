@@ -1113,3 +1113,44 @@ Actividad por segundo	Activité par seconde
 Usa las flechas para consultar otro instante y Fin para volver al presente.	Utilisez les flèches pour parcourir les mesures et Fin pour revenir au présent.
 Hace {0}	Il y a {0}
 Sin tráfico en esta sesión	Aucun trafic pour cette session
+Crear torrent	Créer un torrent
+Crear torrent…	Créer un torrent…
+Elige el contenido	Choisissez le contenu
+Archivo…	Fichier…
+Carpeta…	Dossier…
+Ver archivos…	Voir les fichiers…
+Archivo de origen	Fichier source
+Carpeta de origen	Dossier source
+Volver	Retour
+No hay coincidencias.	Aucun résultat.
+Ocultos omitidos · {0}	Éléments masqués ignorés · {0}
+Solo se guarda el .torrent. Los archivos se quedan en tu equipo.	Seul le .torrent est créé. Vos fichiers restent sur cet ordinateur.
+Tamaño de pieza	Taille des pièces
+Automático	Automatique
+Torrent privado	Torrent privé
+Los pares se descubren a través del tracker. No cifra los archivos.	Les pairs sont trouvés via le tracker. Les fichiers ne sont pas chiffrés.
+1 pieza	1 pièce
+{0} piezas	{0} pièces
+El tamaño automático se calcula al elegir el origen.	La taille automatique est calculée au choix de la source.
+Los trackers son opcionales en un torrent público.	Les trackers sont facultatifs pour un torrent public.
+Quien reciba el .torrent podrá leer las direcciones completas.	Les destinataires du .torrent verront les adresses complètes.
+La lista de trackers es demasiado larga.	La liste des trackers est trop longue.
+Revisa el tracker de la línea {0}.	Vérifiez le tracker à la ligne {0}.
+Se admiten hasta 256 trackers por torrent.	Un torrent peut contenir jusqu’à 256 trackers.
+Creación cancelada.	Création annulée.
+No se pudo leer el origen. Comprueba los permisos.	Lecture impossible. Vérifiez les autorisations.
+El contenido cambió. Vuelve a elegir el origen.	Le contenu a changé. Sélectionnez à nouveau la source.
+Hay enlaces o nombres no compatibles. Revisa el origen.	Vérifiez les liens ou noms incompatibles à la source.
+Elige un archivo o carpeta que contenga datos.	Choisissez un fichier ou un dossier non vide.
+Demasiadas piezas o archivos. Prueba con piezas más grandes.	Trop de fichiers ou de pièces. Augmentez la taille des pièces.
+Elige otro tamaño de pieza.	Choisissez une autre taille de pièce.
+Revisa las direcciones de los trackers.	Vérifiez les adresses des trackers.
+Un torrent privado necesita un tracker.	Un torrent privé nécessite un tracker.
+No se pudo preparar el archivo .torrent.	Impossible de préparer le fichier .torrent.
+Guarda el .torrent fuera del origen.	Enregistrez le .torrent en dehors de la source.
+Elige el origen…	Choisissez la source…
+Elige dónde guardar…	Choisissez la destination…
+Revisando archivos · {0}	Analyse des fichiers · {0}
+Calculando piezas · {0} de {1}	Calcul des pièces · {0} sur {1}
+Cancelando…	Annulation…
+El archivo ya existe. Elige otro nombre.	Ce fichier existe déjà. Choisissez un autre nom.

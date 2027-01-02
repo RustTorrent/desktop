@@ -1473,6 +1473,8 @@ impl LibraryUi {
                 self.new_magnet(String::new());
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma)) {
                 self.settings(d);
+            } else if !egui::Popup::is_any_open(ctx) && dialogs::creator::shortcut(ctx) {
+                self.new_creator();
             } else if !egui::Popup::is_any_open(ctx) && activity::shortcut(ctx) {
                 self.open_session_activity();
             } else if !ctx.wants_keyboard_input() && !egui::Popup::is_any_open(ctx) {
@@ -1641,6 +1643,12 @@ impl LibraryUi {
                         let remove_width = tool_width(ui, remove_label) + ui.spacing().item_spacing.x;
                         let icon_width = CONTROL_HEIGHT + ui.spacing().item_spacing.x;
                         let available = ui.available_width();
+                        // The creator is always available. At tight widths keep a named
+                        // square button and preserve the existing selection commands.
+                        let create_label = tr("Crear torrent");
+                        let create_full = tool_width(ui, create_label) + ui.spacing().item_spacing.x;
+                        let create_text = full_width + create_full + if grouped { remove_width } else { 0. } <= available;
+                        let full_width = full_width + if create_text { create_full } else { icon_width };
                         let compact_remove = full_width + remove_width > available;
                         let show_remove = grouped && full_width - tool_width(ui, second_caption)
                             - tool_width(ui, tr("Magnet")) + CONTROL_HEIGHT * 2. + icon_width <= available;
@@ -1662,6 +1670,11 @@ impl LibraryUi {
                         let magnet = crate::guide::target(crate::guide::Spot::Magnet, magnet)
                             .on_hover_text(tr("Añadir enlace magnet (Ctrl+L)"))
                             .clicked();
+                        let create = if create_text {
+                            tool(ui, Icon::Create, create_label, false, true)
+                        } else {
+                            inspector::glyph_button(ui, Icon::Create, create_label, true)
+                        }.on_hover_text(format!("{create_label}   Ctrl+N")).clicked();
                         ui.separator();
                         // A pointer press belongs to one command on one row. If the
                         // hold ends before release, the new control gets a new id.
@@ -1682,6 +1695,8 @@ impl LibraryUi {
                         };
                         if open {
                             self.pick(ctx, d);
+                        } else if create {
+                            self.new_creator();
                         } else if magnet {
                             self.new_magnet(String::new());
                         }

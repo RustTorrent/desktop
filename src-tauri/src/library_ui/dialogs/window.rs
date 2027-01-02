@@ -134,6 +134,7 @@ impl Dialog {
             Self::Files { .. } => tr("Elegir archivos"),
             Self::Move(_) => tr("Trasladar descarga"),
             Self::Share(_) => tr("Compartir transferencia"),
+            Self::Create(_) => tr("Crear torrent"),
             Self::Activity(_) => tr("Actividad de la sesión"),
             Self::Scenes(_) => tr("Escenas guardadas"),
             Self::ChooseMedia(_) => tr("Elegir qué reproducir"),
@@ -179,6 +180,7 @@ impl Dialog {
             Self::Move(review) => vec2(600., review.window_height()),
             Self::Share(share) => vec2(510., if share.snapshot.tracker_count() > 0 { 248. } else { 190. }),
             Self::SpeedLimits(editor) => editor.window_size(),
+            Self::Create(_) => vec2(640., 440.),
             Self::Activity(_) => vec2(690., 460.),
             Self::Scenes(browser) => vec2(560., browser.window_height()),
             Self::ChooseMedia(review) => vec2(550., review.picker.window_height()),
@@ -190,7 +192,7 @@ impl Dialog {
 
     fn same_editor(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Activity(_), Self::Activity(_)) => true,
+            (Self::Activity(_), Self::Activity(_)) | (Self::Create(_), Self::Create(_)) => true,
             (Self::Settings(_), Self::Settings(_)) => true,
             (Self::Rename(a), Self::Rename(b)) => a.target.same_instance(&b.target),
             (
@@ -553,6 +555,7 @@ impl LibraryUi {
                 Dialog::Move(_) => vec2(360., 222.),
                 Dialog::Rename(_) => vec2(395., 244.),
                 Dialog::Share(_) => vec2(360., 190.),
+                Dialog::Create(_) => vec2(520., 395.),
                 Dialog::Activity(_) => vec2(500., 375.),
                 Dialog::ChooseMedia(_) => vec2(360., 230.),
                 Dialog::SpeedLimits(ref editor) if editor.grouped() => vec2(440., 330.),
@@ -646,6 +649,7 @@ impl LibraryUi {
                 Dialog::Trackers { .. } => 640.,
                 Dialog::Share(_) => 480.,
                 Dialog::Rename(_) => 460.,
+                Dialog::Create(_) => 610.,
                 Dialog::Activity(_) => 660.,
                 Dialog::ChooseMedia(_) => 520.,
                 Dialog::SpeedLimits(ref editor) if editor.grouped() => 552.,
@@ -721,6 +725,7 @@ impl LibraryUi {
                         if modifiers.matches_logically(egui::Modifiers::NONE)))
             });
             let cleared = match dialog {
+                Dialog::Create(editor) if !repeat => editor.escape(),
                 Dialog::Trackers { editor, .. } if !repeat && !self.busy => editor.escape(),
                 Dialog::Duplicate(review) if !repeat && !self.busy => review.escape_search(ctx),
                 Dialog::Move(review) if !repeat && !self.busy => review.escape(ctx),
@@ -778,6 +783,11 @@ impl LibraryUi {
                         ui.allocate_ui_with_layout(vec2(width, CONTROL_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
                             ui.add(egui::Label::new(RichText::new(title).size(18.).strong().color(colors.ink))
                                 .truncate()).on_hover_text(title);
+                        });
+                    }
+                    Dialog::Create(_) => {
+                        ui.allocate_ui_with_layout(vec2(width, CONTROL_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
+                            ui.heading(RichText::new(caption).size(20.).color(colors.ink));
                         });
                     }
                     Dialog::Activity(panel) => panel.header(ui, caption, opening),

@@ -1113,3 +1113,44 @@ Actividad por segundo	Per-second activity
 Usa las flechas para consultar otro instante y Fin para volver al presente.	Use the arrow keys to inspect another point and End to return to live data.
 Hace {0}	{0} ago
 Sin tráfico en esta sesión	No traffic this session
+Crear torrent	Create torrent
+Crear torrent…	Create torrent…
+Elige el contenido	Choose the content
+Archivo…	File…
+Carpeta…	Folder…
+Ver archivos…	View files…
+Archivo de origen	Source file
+Carpeta de origen	Source folder
+Volver	Back
+No hay coincidencias.	No matches.
+Ocultos omitidos · {0}	Hidden items skipped · {0}
+Solo se guarda el .torrent. Los archivos se quedan en tu equipo.	Only the .torrent is saved. Your files stay on this computer.
+Tamaño de pieza	Piece size
+Automático	Automatic
+Torrent privado	Private torrent
+Los pares se descubren a través del tracker. No cifra los archivos.	Peers are discovered through the tracker. Files are not encrypted.
+1 pieza	1 piece
+{0} piezas	{0} pieces
+El tamaño automático se calcula al elegir el origen.	The automatic size is calculated when you select the source.
+Los trackers son opcionales en un torrent público.	Trackers are optional for public torrents.
+Quien reciba el .torrent podrá leer las direcciones completas.	Anyone with the .torrent can read the full tracker addresses.
+La lista de trackers es demasiado larga.	The tracker list is too long.
+Revisa el tracker de la línea {0}.	Check the tracker on line {0}.
+Se admiten hasta 256 trackers por torrent.	A torrent can have up to 256 trackers.
+Creación cancelada.	Creation cancelled.
+No se pudo leer el origen. Comprueba los permisos.	Could not read the source. Check its permissions.
+El contenido cambió. Vuelve a elegir el origen.	The content changed. Choose the source again.
+Hay enlaces o nombres no compatibles. Revisa el origen.	Check the source for links or unsupported names.
+Elige un archivo o carpeta que contenga datos.	Choose a file or folder containing data.
+Demasiadas piezas o archivos. Prueba con piezas más grandes.	Too many files or pieces. Try larger pieces.
+Elige otro tamaño de pieza.	Choose a different piece size.
+Revisa las direcciones de los trackers.	Check the tracker addresses.
+Un torrent privado necesita un tracker.	A private torrent needs a tracker.
+No se pudo preparar el archivo .torrent.	Could not prepare the .torrent file.
+Guarda el .torrent fuera del origen.	Save the .torrent outside the source.
+Elige el origen…	Choose the source…
+Elige dónde guardar…	Choose where to save…
+Revisando archivos · {0}	Scanning files · {0}
+Calculando piezas · {0} de {1}	Hashing pieces · {0} of {1}
+Cancelando…	Cancelling…
+El archivo ya existe. Elige otro nombre.	This file already exists. Choose a different name.

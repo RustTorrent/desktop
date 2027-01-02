@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use std::{
     fs,
     io::{ErrorKind, Write},
+    sync::atomic::{AtomicBool, Ordering},
     path::{Path, PathBuf},
 };
 
@@ -104,6 +105,28 @@ pub(crate) fn write(
     managed_roots: &[PathBuf],
     make_bytes: impl FnOnce() -> Result<Vec<u8>>,
 ) -> Result<()> {
+    save(path, profile, managed_roots, None, make_bytes)
+}
+
+/// A creation can hash for minutes. Never replace an existing file, including
+/// an alias of the source or a file another process added during the read.
+pub(crate) fn create(
+    path: &Path,
+    profile: &Path,
+    managed_roots: &[PathBuf],
+    stopped: &AtomicBool,
+    make_bytes: impl FnOnce() -> Result<Vec<u8>>,
+) -> Result<()> {
+    save(path, profile, managed_roots, Some(stopped), make_bytes)
+}
+
+fn save(
+    path: &Path,
+    profile: &Path,
+    managed_roots: &[PathBuf],
+    creation: Option<&AtomicBool>,
+    make_bytes: impl FnOnce() -> Result<Vec<u8>>,
+) -> Result<()> {
     ensure!(
         path.is_absolute()
             && path
@@ -131,10 +154,17 @@ pub(crate) fn write(
     #[cfg(windows)]
     let _pin = crate::folders::pin_directories(&parent, &parent).context(UNAVAILABLE)?;
     let prior = existing_file(&path)?;
+    if let Some(stopped) = creation {
+        ensure!(!stopped.load(Ordering::Relaxed), "Creación cancelada.");
+        ensure!(prior.is_none(), "El archivo ya existe. Elige otro nombre.");
+    }
     let bytes = make_bytes()?;
     let mut staging = tempfile::NamedTempFile::new_in(&parent).context(UNAVAILABLE)?;
     staging.write_all(&bytes).context(UNAVAILABLE)?;
     staging.as_file().sync_all().context(UNAVAILABLE)?;
+    if let Some(stopped) = creation {
+        ensure!(!stopped.load(Ordering::Relaxed), "Creación cancelada.");
+    }
     if let Some(old) = prior {
         let current = existing_file(&path)?.context(CHANGED)?;
         ensure!(

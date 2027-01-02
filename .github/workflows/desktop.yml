@@ -41,3 +41,10 @@ jobs:
         timeout-minutes: 2
         run: >-
           cargo test --locked --release -p rusttorrent --bin rusttorrent -- library_ui::activity::
+
+      - name: Test torrent creation, tracker input and cancellation
+        timeout-minutes: 2
+        run: >-
+          cargo test --locked --release -p rusttorrent --bin rusttorrent --
+          engine::create::tests::
+          library_ui::dialogs::creator::tests::

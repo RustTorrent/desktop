@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.204.0 — 2027-01-02
+
+### Torrent creation for Windows x64
+
+- [Create a v1 torrent](README.md#create-a-torrent) from one file or a folder with **Ctrl+N**. Search the list of relative paths and check sizes before saving. Hidden and system items and names beginning with a dot stay out of the torrent.
+- Let RustTorrent choose the piece size or set it from 16 KiB to 16 MiB. Add HTTP, HTTPS or UDP trackers, one per line. A private torrent requires a tracker. Recipients can read the full addresses.
+- Follow the progress of the local read or cancel it. If the source changes during hashing, choose it again before saving. Creating a `.torrent` leaves the library unchanged and starts no upload.
+
 ## 0.203.0 — 2027-01-02
 
 ### Session activity for Windows x64
