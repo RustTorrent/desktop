@@ -19,7 +19,7 @@
 - Align headings, controls and search results across all eight Settings pages. A clear gap separates highlighted rows from the sidebar. The saved schedule and weekday editor follow the same columns as the speed fields.
 - Give folder paths the available width beside their actions. Align the tracker explanation with its checkbox label when sharing a transfer.
 
-[Windows download and installer verification](https://rusttorrent.com/download/) · [Release history](https://rusttorrent.com/releases/#build-0-214-0)
+[Windows x64 download and installer verification](https://rusttorrent.com/download/) · [Release history](https://rusttorrent.com/releases/#build-0-214-0)
 
 ## 0.213.0 — 2027-01-02
 
