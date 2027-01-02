@@ -1,5 +1,13 @@
 # RustTorrent changelog
 
+## 0.209.0 — 2027-01-02
+
+### Start playback with a late index on Windows x64
+
+- While opening an incomplete MP4, M4A, M4B, M4V or MOV, use verified header bytes to find where the media payload ends. Request up to 256 KiB there, capped at 16 torrent pieces, alongside the opening seconds.
+- Keep a blocked read ahead of speculative requests. A new seek takes priority, and closing the player removes its hint. Short range requests keep their original boundaries.
+- Leave files with an index at the front, complete files and unknown layouts on the normal path. No preferences or file priorities change. [See how playback starts](README.md#start-a-video-with-a-late-index).
+
 ## 0.208.0 — 2027-01-02
 
 ### Search all files on Windows x64

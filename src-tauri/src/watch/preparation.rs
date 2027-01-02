@@ -17,10 +17,7 @@ const STILL: Duration = Duration::from_secs(2);
 // for audio-only tracks. This is a bounded hint, not a claim that the index
 // fits here. The active decoder can still request any missing bytes.
 fn next_tail_bytes(name: &str, audio_only: bool) -> u64 {
-    let extension = std::path::Path::new(name).extension().and_then(|s| s.to_str());
-    if extension.is_some_and(|ext| {
-        ["m4a", "m4b", "mp4", "m4v", "mov"].iter().any(|kind| ext.eq_ignore_ascii_case(kind))
-    }) {
+    if crate::stream::is_mp4_family(name) {
         256 * 1024
     } else {
         u64::from(!audio_only)

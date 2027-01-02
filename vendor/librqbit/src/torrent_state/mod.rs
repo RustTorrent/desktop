@@ -937,10 +937,12 @@ impl ManagedTorrent {
             ManagedTorrentState::None => {}
             ManagedTorrentState::Paused(p) => {
                 p.update_only_files(only_files)?;
+                p.streams.retain_opening_hints(only_files);
             }
             ManagedTorrentState::Live(l) => {
                 let order = file_download_order(&metadata.file_infos, Some(&included), &priorities);
                 l.update_only_files(only_files, order)?;
+                l.streams.retain_opening_hints(only_files);
             }
         };
 

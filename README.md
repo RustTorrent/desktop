@@ -76,6 +76,12 @@ Press **F1** for a guided tour of the library or player.
 
 Windows can turn off your display while you watch a film without touching the mouse. RustTorrent asks Windows to keep the screen on while a local video advances. Pause or minimize the player to release the request. To check it, right-click the picture and look for **Prevent sleep** in **Playback statistics**. You can turn it off under **Settings → Playback → Keep the screen on**.
 
+### Start a video with a late index
+
+A video may need a table near the end of the file before it can show its first frame. When you open an incomplete MP4, M4A, M4B, M4V or MOV in RustTorrent, the player checks the verified header as it arrives. If it can locate the end of the media data, it can request pieces there while reading the start. The piece the player is waiting for still comes first.
+
+Files with the index at the front keep their usual read order. A seek gives the new scene priority. Closing the player drops the hint without changing your file choices or download priorities. Actual start time depends on the file layout and which pieces your peers can send. [See the request order](https://rusttorrent.com/player/#opening-index)
+
 ### Find a file across all transfers
 
 Press **Ctrl+Shift+F** or choose **Search all files** beside the transfer search. Leave the field empty to browse. To find videos from a folder called Coast, type `coast *.mkv *.mp4`. A filename like `notes.mkv.txt` stays out of the results.

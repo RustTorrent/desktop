@@ -13,6 +13,17 @@ pub(super) async fn observe_peer(
     seeder: SocketAddr,
     requests: mpsc::UnboundedSender<u32>,
 ) -> Result<()> {
+    observe_batch(listener, seeder, requests, 0).await
+}
+
+/// Hold the first batch until the client fills its request window, so the
+/// seeder cannot advance the HTTP reader while we measure the opening order.
+async fn observe_batch(
+    listener: TcpListener,
+    seeder: SocketAddr,
+    requests: mpsc::UnboundedSender<u32>,
+    mut remaining: usize,
+) -> Result<()> {
     let (client, _) = listener.accept().await?;
     let peer = TcpStream::connect(seeder).await?;
     let (mut client_in, mut client_out) = client.into_split();
@@ -21,6 +32,7 @@ pub(super) async fn observe_peer(
         let mut hello = [0; 68];
         client_in.read_exact(&mut hello).await?;
         peer_out.write_all(&hello).await?;
+        let mut batch = Vec::new();
         loop {
             let size = client_in.read_u32().await?;
             ensure!(size <= 64 * 1024, "unexpected message length in test swarm");
@@ -29,6 +41,15 @@ pub(super) async fn observe_peer(
             if size == 13 && message[0] == 6 {
                 let piece = u32::from_be_bytes(message[1..5].try_into().unwrap());
                 let _ = requests.send(piece);
+                if remaining > 0 {
+                    remaining -= 1;
+                    batch.extend_from_slice(&size.to_be_bytes());
+                    batch.extend_from_slice(&message);
+                    if remaining == 0 {
+                        peer_out.write_all(&batch).await?;
+                    }
+                    continue;
+                }
             }
             peer_out.write_u32(size).await?;
             peer_out.write_all(&message).await?;
@@ -73,13 +94,19 @@ struct PlaybackSwarm {
     _temp: tempfile::TempDir,
 }
 
+const PIECE: usize = 16 * 1024;
+
 async fn paused_playback(max_request_window: Option<usize>) -> Result<PlaybackSwarm> {
+    let original = (0..5 * PIECE).map(|i| (i % 251) as u8).collect();
+    paused_media(max_request_window, "muestra.wav", original).await
+}
+
+async fn paused_media(max_request_window: Option<usize>, name: &str, original: Vec<u8>) -> Result<PlaybackSwarm> {
     let temp = tempfile::tempdir()?;
     let seed_folder = temp.path().join("seed");
     fs::create_dir(&seed_folder)?;
-    let piece = 16 * 1024;
-    let original: Vec<u8> = (0..5 * piece).map(|i| (i % 251) as u8).collect();
-    let source = seed_folder.join("muestra.wav");
+    let piece = PIECE;
+    let source = seed_folder.join(name);
     fs::write(&source, &original)?;
     let seeder = Session::new_with_opts(
         seed_folder,
@@ -106,7 +133,7 @@ async fn paused_playback(max_request_window: Option<usize>) -> Result<PlaybackSw
     let downloads = temp.path().join("downloads");
     let folder = downloads.join(&hash);
     fs::create_dir_all(&folder)?;
-    fs::write(folder.join("muestra.wav"), &original[..piece])?;
+    fs::write(folder.join(name), &original[..piece])?;
     // Both paused HTTP readers and the peer that eventually supplies the
     // missing piece must make progress with one shared disk slot.
     let mut options = SessionOptions { runtime_worker_threads: Some(1), ..offline_options() };
@@ -132,6 +159,100 @@ async fn paused_playback(max_request_window: Option<usize>) -> Result<PlaybackSw
     handle.wait_until_initialized().await?;
     assert_eq!(handle.stats().progress_bytes, piece as u64);
     Ok(PlaybackSwarm { engine, seeder, listener, id, hash, folder, original, piece, _temp: temp })
+}
+
+// Only piece zero is present when playback starts. The mdat length points
+// halfway into piece four. The following box spans pieces four and five.
+fn indexed_media() -> Vec<u8> {
+    let mut bytes = vec![0x51; 6 * PIECE];
+    let index = 4 * PIECE + PIECE / 2;
+    let index_size = bytes.len() - index;
+    bytes[..24].copy_from_slice(b"\0\0\0\x18ftypisom\0\0\0\0isommp42");
+    bytes[24..28].copy_from_slice(&((index - 24) as u32).to_be_bytes());
+    bytes[28..32].copy_from_slice(b"mdat");
+    bytes[index..index + 4].copy_from_slice(&(index_size as u32).to_be_bytes());
+    bytes[index + 4..index + 8].copy_from_slice(b"moov");
+    bytes
+}
+
+#[derive(Clone, Copy)]
+enum OpeningRead {
+    Full,
+    ReopenPartial,
+    Seek,
+}
+
+async fn observe_index_order(case: OpeningRead, expected: [u32; 5]) -> Result<()> {
+    let name = if matches!(case, OpeningRead::Full) { "Coast.m4a" } else { "Coast.mp4" };
+    let PlaybackSwarm { engine, seeder, listener, id, hash, folder, original, _temp, .. } =
+        paused_media(Some(5), name, indexed_media()).await?;
+    engine.set_file_priorities(id, &hash, vec![0], FilePriority::Low).await?;
+    let handle = engine.handle(id)?;
+    let choices = handle.file_choices();
+    let http = reqwest::Client::builder().no_proxy().build()?;
+    let (url, mut activity) = engine.observed_media_url(id, 0, &hash).await?;
+    let mut opening = http.get(&url).send().await?.error_for_status()?;
+    wait_for_piece(&activity, PIECE as u64).await?;
+    let mut end = original.len();
+    let mut seek = None;
+    match case {
+        OpeningRead::Full => {}
+        OpeningRead::ReopenPartial => {
+            // Revoke the full read. Even a range missing just the last byte
+            // must retain its normal bounded read-ahead when opened afresh.
+            drop(activity);
+            assert!(opening.bytes().await.is_err());
+            let (new_url, next) = engine.observed_media_url(id, 0, &hash).await?;
+            activity = next;
+            end -= 1;
+            opening = http.get(new_url).header("Range", format!("bytes=0-{}", end - 1))
+                .send().await?.error_for_status()?;
+            wait_for_piece(&activity, PIECE as u64).await?;
+        }
+        OpeningRead::Seek => {
+            // Leave the first connection open. Its blocked piece is still
+            // useful, but its speculative requests must yield to the seek.
+            let offset = 2 * PIECE;
+            seek = Some(http.get(&url).header("Range", format!("bytes={offset}-"))
+                .send().await?.error_for_status()?);
+            wait_for_piece(&activity, offset as u64).await?;
+        }
+    }
+    assert!(handle.is_paused());
+    assert_eq!(handle.file_choices(), choices);
+    assert_eq!(handle.stats().progress_bytes, PIECE as u64);
+    let (tx, mut requests) = mpsc::unbounded_channel();
+    let proxy = tokio::spawn(observe_batch(listener, seeder.listen_addr().unwrap(), tx, expected.len()));
+    engine.resume_confirmed(id, &hash).await?;
+    let mut order = Vec::new();
+    for _ in expected {
+        order.push(requests.recv().await.context("peer closed before the first batch")?);
+    }
+    assert_eq!(order, expected);
+    if let Some(seek) = seek {
+        assert_eq!(&seek.bytes().await?[..], &original[2 * PIECE..]);
+    }
+    assert_eq!(&opening.bytes().await?[..], &original[..end]);
+    handle.wait_until_completed().await?;
+    assert_eq!(handle.file_choices(), choices);
+    assert_eq!(fs::read(folder.join(name))?, original);
+    engine.stop().await;
+    seeder.stop().await;
+    proxy.abort();
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn opening_index_interleaves_with_playback_after_the_blocked_piece() -> Result<()> {
+    timeout(Duration::from_secs(30), observe_index_order(OpeningRead::Full, [1, 4, 2, 5, 3])).await?
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn opening_index_yields_to_a_seek_and_cannot_follow_a_reopened_short_range() -> Result<()> {
+    timeout(Duration::from_secs(40), async {
+        observe_index_order(OpeningRead::Seek, [2, 1, 3, 4, 5]).await?;
+        observe_index_order(OpeningRead::ReopenPartial, [1, 2, 3, 4, 5]).await
+    }).await?
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

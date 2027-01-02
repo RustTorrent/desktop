@@ -32,6 +32,9 @@ struct StreamState {
     file_abs_offset: u64,
     position: u64,
     waker: Option<Waker>,
+    // A verified container header can point beyond the ordinary read window.
+    // Keep this speculative work on the originating stream and its seek selector.
+    opening: std::ops::Range<u32>,
     // Only ranges on the same observed URL share this selector. Other
     // players, LAN reads and independent probes keep their own place.
     request: Option<(u64, Arc<AtomicU64>)>,
@@ -54,7 +57,26 @@ impl StreamState {
         } else {
             start_id
         };
-        (start_id..end_id).filter_map(|i| lengths.validate_piece_index(i))
+        // Always yield the reader's current piece first. Only this piece
+        // can enter the urgent queue when the reader is blocked. Alternate
+        // the small opening range with consecutive data, even when the
+        // entire file already fits inside the normal read-ahead window.
+        let mut opening = if start_id < end_id && start_id < self.opening.start {
+            self.opening.clone()
+        } else {
+            0..0
+        };
+        let reserved = opening.clone();
+        let mut forward = (start_id..end_id).filter(move |i| !reserved.contains(i));
+        let mut alternate = false;
+        std::iter::from_fn(move || {
+            if alternate && !opening.is_empty() {
+                alternate = false;
+                return opening.next();
+            }
+            alternate = true;
+            forward.next().or_else(|| opening.next())
+        }).filter_map(|i| lengths.validate_piece_index(i))
     }
 }
 
@@ -65,6 +87,14 @@ pub(crate) struct TorrentStreams {
 }
 
 impl TorrentStreams {
+    pub(super) fn retain_opening_hints(&self, selected: &std::collections::HashSet<usize>) {
+        for mut stream in self.streams.iter_mut() {
+            if !selected.contains(&stream.file_id) {
+                stream.opening = 0..0;
+            }
+        }
+    }
+
     fn next_id(&self) -> usize {
         self.next_stream_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -86,6 +116,7 @@ impl TorrentStreams {
                 position,
                 file_len: end,
                 waker: None,
+                opening: 0..0,
                 request,
             },
         );
@@ -338,6 +369,7 @@ impl AsyncSeek for FileStream {
         self.cancel_pending_disk_read();
         self.waiting_for_piece = false;
         self.as_mut().set_position(new_pos);
+        self.streams.streams.get_mut(&self.stream_id).unwrap().opening = 0..0;
         debug!(stream_id = self.stream_id, position = self.position, "seek");
         Ok(())
     }
@@ -701,6 +733,7 @@ mod range_tests {
             position: 0,
             file_len: file,
             waker: None,
+            opening: 0..0,
             request: None,
         };
         assert_eq!(state.queue(&lengths).count(), 2048);
@@ -727,6 +760,35 @@ mod range_tests {
 }
 
 impl FileStream {
+    /// Suggest the first bytes after the media payload during a full-file
+    /// opening read. No separate reader, blocked wait or saved file priority
+    /// is created. The caller must derive the offset from verified bytes.
+    pub fn hint_opening_index(&self, offset: u64) {
+        if offset < self.position || self.position >= 1024 * 1024 || offset >= self.file_len {
+            return;
+        }
+        let end = offset.saturating_add(256 * 1024).min(self.file_len);
+        let lengths = self.metadata.lengths();
+        let Some(first) = lengths.compute_current_piece(offset, self.file_torrent_abs_offset) else {
+            return;
+        };
+        let Some(last) = lengths.compute_current_piece(end - 1, self.file_torrent_abs_offset) else {
+            return;
+        };
+        // Serialize selection changes and registration in the same order as
+        // apply_file_choices. An excluded file never regains this hint.
+        let state = self.torrent.locked.read();
+        if state.only_files.as_ref().is_some_and(|ids| !ids.contains(&self.file_id)) {
+            return;
+        }
+        let mut stream = self.streams.streams.get_mut(&self.stream_id).unwrap();
+        if stream.file_len == self.file_len && stream.request.is_some() {
+            let first = first.id.get();
+            let stop = last.id.get().saturating_add(1).min(first.saturating_add(16));
+            stream.opening = first..stop;
+        }
+    }
+
     /// After a partial buffer is released, a full socket can suspend the
     /// reader indefinitely. A new poll will register a fresh wait if needed.
     pub fn cancel_pending_read(&mut self) {
@@ -763,6 +825,9 @@ impl FileStream {
         let mut stream = self.streams.streams.get_mut(&self.stream_id).unwrap();
         stream.position = new_pos;
         stream.waker = None;
+        if new_pos >= 1024 * 1024 {
+            stream.opening = 0..0;
+        }
     }
 
     pub fn len(&self) -> u64 {

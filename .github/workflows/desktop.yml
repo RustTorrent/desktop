@@ -43,6 +43,14 @@ jobs:
           cargo test --locked --release -p rusttorrent --bin rusttorrent --
           engine::file_finder:: library_ui::file_finder:: path_search::
 
+      - name: Check MP4 headers, short ranges and playback priorities with a local peer
+        timeout-minutes: 3
+        run: >-
+          cargo test --locked --release -p rusttorrent --bin rusttorrent --
+          stream::mp4:: opening_index_ watch::preparation::
+          engine::playback_tests::seek_outranks_an_older_blocked_range_on_the_same_player
+          --test-threads=1
+
       - name: Check session graph input and layout
         timeout-minutes: 2
         run: >-

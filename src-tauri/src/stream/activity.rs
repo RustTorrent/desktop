@@ -326,7 +326,7 @@ impl ReadActivity {
             let range = arrival.accept()?;
             let stream = torrent.stream_range_with_request(index, 0, 1, Some(range.selector())).await.ok()?;
             range.set_end(1);
-            range.observe_stream(stream).read_u8().await.ok()
+            range.observe_stream(stream, false).read_u8().await.ok()
         }).await.flatten()?;
         Some((self.verified_window(0, limit).await?, size))
     }
@@ -670,10 +670,11 @@ impl RangeRead {
     }
 
     pub(super) fn observe_stream(
-        self, reader: tokio::io::Take<librqbit::FileStream>,
-    ) -> ObservedReader<tokio::io::Take<librqbit::FileStream>> {
-        self.observe_with(reader, |stream| stream.get_ref().waiting_for_piece(),
-            |stream| stream.get_mut().cancel_pending_read())
+        self, reader: tokio::io::Take<librqbit::FileStream>, inspect: bool,
+    ) -> ObservedReader<super::mp4::MediaReader> {
+        self.observe_with(super::mp4::MediaReader::new(reader, inspect),
+            |stream| stream.inner.get_ref().waiting_for_piece(),
+            |stream| stream.inner.get_mut().cancel_pending_read())
     }
 
     #[cfg(test)]

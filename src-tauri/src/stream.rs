@@ -27,6 +27,8 @@ pub(crate) use activity::PieceWait;
 pub(crate) use activity::{BufferSample, PendingReads, ReadActivity, RecoveryReason, RecoverySample, TransferState};
 pub(crate) mod lan;
 mod matroska;
+mod mp4;
+pub(crate) use mp4::is_mp4_family;
 
 #[derive(Clone)]
 struct Grant {
@@ -297,7 +299,11 @@ async fn serve(
         };
         if let Some(request) = observed {
             request.set_end(offset + length);
-            body_from_reader(request.observe_stream(reader), cancel)
+            // Inspect only a full opening GET from the integrated player.
+            // A partial range must never fetch data outside its bounds.
+            let inspect = offset == 0 && length == size && grant.file.wanted
+                && grant.file.progress_bytes != Some(size) && is_mp4_family(&grant.file.path);
+            body_from_reader(request.observe_stream(reader, inspect), cancel)
         } else {
             body_from_reader(reader, cancel)
         }
