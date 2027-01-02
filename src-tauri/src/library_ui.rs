@@ -1,4 +1,5 @@
 mod activity;
+mod crash_review;
 mod appearance;
 pub(crate) use appearance::{ListFocus, down_from_search, file_search_hint, list_key_target, search_field, select_search_text};
 mod bandwidth;
@@ -189,6 +190,8 @@ enum Change {
     RevealDuplicate(crate::engine::DuplicateImport, Tab),
     Folder(Option<PathBuf>),
     Updated(crate::updates::Check),
+    #[cfg(windows)]
+    InstallValidated(Arc<()>, crate::updates::Validation),
     CheckingUpdates(crate::i18n::Preference),
     CatalogueHistory(crate::updates::catalogue::History),
     DownloadedUpdate(Option<anyhow::Result<crate::updates::Package>>),
@@ -487,6 +490,7 @@ impl CopyNotice {
 }
 
 pub(crate) struct LibraryUi {
+    crash_review: Option<crash_review::Review>,
     pub(crate) notices: Arc<std::sync::Mutex<crate::notices::Notices>>,
     pub(crate) usage: Option<tokio::sync::watch::Sender<bool>>,
     #[cfg(windows)]
@@ -648,6 +652,7 @@ impl LibraryUi {
             preparation: Default::default(),
             checking_updates: None,
             hidden_in_tray: false,
+            crash_review: None,
             update_monitor: None,
         }
     }
@@ -998,6 +1003,10 @@ impl LibraryUi {
                 }
                 Ok(Change::CatalogueHistory(history)) => self.catalogue_history = history,
                 Ok(Change::CheckingUpdates(language)) => self.checking_updates = Some(language),
+                #[cfg(windows)]
+                Ok(Change::InstallValidated(token, validation)) => {
+                    self.finish_validation(ctx, desktop, id, &token, validation);
+                }
                 Ok(Change::Updated(report)) => {
                     if self.checking_updates == Some(report.language) {
                         self.checking_updates = None;
@@ -1036,7 +1045,15 @@ impl LibraryUi {
                             monitor.clear_package_retry();
                         }
                     }
-                    self.preparation.finish(result);
+                    let changed = self.preparation.accepting_download() && result.as_ref().is_some_and(|r| {
+                        r.as_ref().is_err_and(crate::updates::offer_changed)
+                    });
+                    if changed {
+                        self.preparation.finish(None);
+                        self.refresh_offer();
+                    } else {
+                        self.preparation.finish(result);
+                    }
                     #[cfg(windows)]
                     self.sync_update_notice();
                 }
@@ -1508,11 +1525,18 @@ impl LibraryUi {
             node.set_label(tr("Biblioteca"));
         });
         ctx.with_accessibility_parent(library, || self.workspace(ctx, d));
-        if self.dialog.is_some() || self.guide.active() {
+        let reviewing = self.crash_review.is_some() && !self.hidden_in_tray
+            && self.dialog.is_none() && self.native_editors.is_empty() && !self.busy
+            && self.watch.is_none() && self.detached_file.is_none();
+        if self.dialog.is_some() || self.guide.active() || reviewing {
             ctx.accesskit_node_builder(library, |node| node.set_hidden());
         }
         self.show_editors(ctx, d);
-        if self.dialog.is_some() || self.busy {
+        if reviewing && self.crash_review.as_mut().is_some_and(|review| review.show(ctx, d)) {
+            self.crash_review = None;
+            ctx.request_repaint();
+        }
+        if self.dialog.is_some() || self.busy || reviewing {
             self.guide.close();
         } else if let Some(action) = self.guide.show(ctx) {
             match action {
@@ -1566,8 +1590,12 @@ impl LibraryUi {
         self.manager_has_destination() || self.native_editors.iter().any(|slot| slot.settings_theme().is_some())
     }
 
+    pub(crate) fn review_last_crash(&mut self) {
+        self.crash_review = crate::diagnostics::crash::take_pending().map(crash_review::Review::new);
+    }
+
     fn library_active(&self) -> bool {
-        self.dialog.is_none() && !self.busy
+        self.crash_review.is_none() && self.dialog.is_none() && !self.busy
     }
 
     fn start_library_guide(&mut self, ctx: &Context) {

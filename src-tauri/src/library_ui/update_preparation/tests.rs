@@ -381,3 +381,60 @@ fn stale_download_results_and_unrelated_errors_cannot_raise_space_alerts() {
     clear(&library);
     assert!(library.preparation.error.is_some());
 }
+
+#[cfg(windows)]
+#[test]
+fn the_running_window_is_never_an_automatic_install_target() {
+    let now = Instant::now();
+    let mut preparation = Preparation::default();
+    assert!(!preparation.tray_ready(false, now));
+    assert!(!preparation.tray_ready(true, now));
+    assert!(!preparation.tray_ready(true, now + Duration::from_secs(29)));
+    assert!(preparation.tray_ready(true, now + Duration::from_secs(30)));
+    preparation.validation = Some(Arc::new(()));
+    assert!(!preparation.tray_ready(true, now + Duration::from_secs(40)));
+    assert!(!preparation.tray_ready(false, now + Duration::from_secs(41)));
+    assert!(preparation.validation.is_none());
+    assert!(!preparation.tray_ready(true, now + Duration::from_secs(42)));
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn visible_startup_and_stale_preflight_cannot_handoff_an_installer() -> anyhow::Result<()> {
+    use crate::updates::Validation;
+    let temp = tempfile::tempdir()?;
+    let (desktop, mut library) = workspace_tests::four_transfers(temp.path()).await?;
+    library.rows.clear();
+    library.loaded = true;
+    library.updates = Some(UpdatePrefs { check: true, install: true });
+    library.update_report = Some(report(Ok(Some("1.2.3"))));
+    library.preparation.package = Some(crate::updates::tests::signed_fixture("1.2.3").await?);
+    let ctx = Context::default();
+    assert!(library.automatic_install_ready(&desktop));
+    library.install_update_when_idle(&ctx, &desktop);
+    assert!(library.preparation.validation.is_none() && !library.busy && !library.exit_requested);
+
+    let token = Arc::new(());
+    library.preparation.validation = Some(token.clone());
+    library.finish_validation(&ctx, &desktop, 0, &token, Validation::Current);
+    assert!(library.preparation.package.is_some() && library.accepts_shell_requests());
+    library.hidden_in_tray = true;
+    let new = Arc::new(());
+    library.preparation.validation = Some(new.clone());
+    library.finish_validation(&ctx, &desktop, 0, &token, Validation::Changed);
+    assert!(library.preparation.package.is_some());
+    library.finish_validation(&ctx, &desktop, 0, &new, Validation::Unavailable);
+    assert!(library.preparation.package.is_some() && !library.automatic_install_ready(&desktop));
+
+    library.update_report = Some(report(Ok(Some("1.2.3"))));
+    library.preparation.validation = Some(new.clone());
+    library.finish_validation(&ctx, &desktop, 0, &new, Validation::Changed);
+    assert!(library.preparation.package.is_none() && library.next_automatic_download().is_none());
+    let latest = report(Ok(Some("1.5.0")));
+    library.preparation.checked(&latest);
+    library.update_report = Some(latest);
+    assert_eq!(library.next_automatic_download().unwrap().0, "1.5.0");
+    assert!(!library.exit_requested && library.accepts_shell_requests());
+    desktop.engine.stop().await;
+    Ok(())
+}

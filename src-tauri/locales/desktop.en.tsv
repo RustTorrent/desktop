@@ -370,7 +370,7 @@ Al reiniciar, otros pares podrán conectarse a tu equipo.	After you restart, pee
 Al reiniciar, tu equipo solo usará conexiones salientes.	After you restart, only outgoing connections will be allowed.
 Buscar actualizaciones al iniciar y cada día	Check for updates at startup and daily
 Activa la búsqueda periódica para poder elegir la instalación automática.	Turn on regular checks to choose whether updates install automatically.
-Instalar automáticamente cuando la biblioteca esté inactiva	Install automatically when the library is idle
+Instalar en segundo plano al dejar RustTorrent en la bandeja	Install in the background when RustTorrent is in the tray
 Buscar actualización	Check for updates
 Esta compilación de prueba se actualiza con el instalador.	Update this test build with the installer.
 Buscando los archivos del magnet…	Retrieving magnet metadata…
@@ -732,7 +732,7 @@ La descarga se interrumpió. RustTorrent volverá a consultar la versión autom�
 No se pudo verificar el instalador. Vuelve a buscar actualizaciones.	Couldn’t verify the installer. Check for updates again.
 No se pudo preparar la actualización.	Could not prepare the update.
 Paquete verificado. La instalación automática espera a que las transferencias estén en pausa.	Package verified. Automatic installation is waiting for all transfers to be paused.
-Paquete verificado. Cierra los diálogos para que se instale cuando la biblioteca esté inactiva.	Package verified. Close the dialogs to allow installation when the library is idle.
+Paquete verificado. Se instalará en la bandeja cuando no haya transferencias activas.	Package verified. It will install in the tray when there are no active transfers.
 No hay un canal de actualización configurado.	No update channel is configured.
 Tu instalación es posterior a la versión publicada.	You are running a newer version than the published release.
 En pruebas	Testing
@@ -1197,3 +1197,30 @@ Una pausa por descarga al terminar y alcanzar el ratio.	Pauses each download onc
 Elige cuándo pausar cada transferencia terminada.	Choose when to pause each completed transfer.
 Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.	Applies once per transfer. The ratio is bytes sent divided by bytes received from peers. Resume continues without a target.
 Pausa las nuevas transferencias al terminar y cumplir el objetivo elegido.	Pause new transfers once the download finishes and the chosen target is met.
+Excepción de Windows	Windows exception
+Fallo interno de Rust	Rust panic
+Motor de transferencias	Transfer engine
+Inicio de la aplicación	App startup
+Otro componente	Other component
+Sin determinar	Unknown
+Menos de un minuto	Less than a minute
+De 1 a 10 minutos	1 to 10 minutes
+De 10 a 60 minutos	10 to 60 minutes
+Más de una hora	Over an hour
+Versión afectada	Affected version
+Tipo de fallo	Failure type
+Componente	Component
+Tiempo en uso	Time running
+Código del fallo	Failure code
+Informe enviado	Report sent
+RustTorrent se cerró de forma inesperada	RustTorrent closed unexpectedly
+Gracias por ayudarnos a investigar el fallo. Conserva esta referencia por si necesitas contactar con el equipo.	Thanks for helping us investigate. Keep this reference in case you need to contact the team.
+¿Quieres enviar estos datos al equipo de RustTorrent para investigar el fallo?	Send these details to the RustTorrent team to help investigate the crash?
+Referencia	Reference
+Copiar referencia	Copy reference
+Copiada	Copied
+No se pudo confirmar el envío. Puedes reintentarlo con la misma referencia.	Delivery could not be confirmed. You can retry with the same reference.
+Enviando el informe…	Sending report…
+El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. El informe se conserva durante 30 días.	Sending is optional. The report excludes file names, paths, peer addresses and logs. We keep it for 30 days.
+Reintentar envío	Retry sending
+Enviar informe	Send report

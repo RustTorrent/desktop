@@ -6,13 +6,13 @@ const SWITCH_WIDTH: f32 = 37.;
 const SWITCH_HEIGHT: f32 = 20.;
 pub(super) const ROW_VERTICAL_INSET: f32 = 10.;
 pub(super) const ROW_INSET: i8 = 16;
-const PAGE_INSET: i8 = 12;
+pub(super) const PAGE_INSET: i8 = 12;
 
-pub(super) fn inset_page(ui: &mut Ui, width: f32, draw: impl FnOnce(&mut Ui)) {
+pub(super) fn inset_page(ui: &mut Ui, width: f32, inset: i8, draw: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(PAGE_INSET, 0))
+        .inner_margin(egui::Margin::symmetric(inset, 0))
         .show(ui, |ui| {
-            ui.set_width((width - 2. * f32::from(PAGE_INSET)).max(1.));
+            ui.set_width((width - 2. * f32::from(inset)).max(1.));
             draw(ui);
         });
 }

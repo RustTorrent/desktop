@@ -3,6 +3,15 @@ use std::cmp::Ordering;
 use super::*;
 use crate::updates::{Check, catalogue::{Failure, SavedEdition}};
 
+fn button_width(ui: &Ui, labels: &[&str]) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let ink = Palette::of(ui).ink;
+    let text = labels.iter().map(|&label| {
+        ui.painter().layout_no_wrap(label.into(), font.clone(), ink).size().x
+    }).fold(0., f32::max);
+    text.ceil() + 2. * TEXT_BUTTON_INSET
+}
+
 pub(in crate::library_ui::dialogs) fn installed(ui: &mut Ui, has_source: bool, checking: bool, downloading: bool, target: Option<&str>) -> bool {
     rows::inset_controls(ui, 4, |ui| {
         const VERSION: &str = concat!("RustTorrent ", env!("CARGO_PKG_VERSION"));
@@ -13,9 +22,8 @@ pub(in crate::library_ui::dialogs) fn installed(ui: &mut Ui, has_source: bool, c
         let version = |ui: &mut Ui| ui.label(RichText::new(VERSION).size(20.).strong().color(colors.ink));
         let mut clicked = false;
         if has_source {
-            let font = egui::TextStyle::Button.resolve(ui.style());
-            let width = [search, busy].map(|text| ui.painter().layout_no_wrap(text.into(), font.clone(), colors.ink).size().x);
-            let button_width = width[0].max(width[1]).ceil() + 20.;
+            ui.spacing_mut().button_padding.x = TEXT_BUTTON_INSET;
+            let button_width = button_width(ui, &[search, busy]);
             let mut check = |ui: &mut Ui| {
                 let response = ui.add_enabled(!checking && !downloading,
                     egui::Button::new(if checking { busy } else { search }).min_size(vec2(button_width, CONTROL_HEIGHT)));
@@ -55,9 +63,7 @@ fn download_progress(ui: &mut Ui, written: u64, total: Option<u64>, focus: bool)
         Some(size) if size > 0 => format!("{amount} / {}", format_bytes(size)),
         _ => amount,
     };
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let width = ui.painter().layout_no_wrap(label.into(), font, Palette::of(ui).ink).size().x.ceil()
-        + 2. * TEXT_BUTTON_INSET;
+    let width = button_width(ui, &[label]);
     let available = ui.available_width();
     let summary = |ui: &mut Ui| {
         ui.label(text);
@@ -104,7 +110,7 @@ pub(in crate::library_ui::dialogs) fn transfer(
     {
         return None;
     }
-    ui.separator();
+    rows::inset_controls(ui, 0, |ui| ui.separator());
     rows::inset_controls(ui, 10, |ui| {
         ui.spacing_mut().button_padding.x = TEXT_BUTTON_INSET;
         if let Some((written, total)) = preparation.progress() {
@@ -136,7 +142,7 @@ pub(in crate::library_ui::dialogs) fn transfer(
             } else if library.rows.iter().any(|row| row.state != "paused") {
                 "Paquete verificado. La instalación automática espera a que las transferencias estén en pausa."
             } else {
-                "Paquete verificado. Cierra los diálogos para que se instale cuando la biblioteca esté inactiva."
+                "Paquete verificado. Se instalará en la bandeja cuando no haya transferencias activas."
             };
             ui.add(egui::Label::new(RichText::new(tr(message)).color(Palette::of(ui).secondary)).wrap());
         }
@@ -176,15 +182,24 @@ fn notes(ui: &mut Ui, version: &str, lines: &[String], expanded: &mut Option<Str
             ui.add(egui::Label::new(text).wrap());
         });
     };
-    for text in lines.iter().take(PREVIEW) { note(ui, text); }
+    let open = expanded.as_deref() == Some(version);
+    // Isolate the variable number of labels from the button's keyboard ID.
+    ui.push_id(("release-notes", version), |ui| {
+        let count = if open { lines.len() } else { PREVIEW };
+        for text in lines.iter().take(count) { note(ui, text); }
+    });
     if lines.len() > PREVIEW {
-        let open = expanded.as_deref() == Some(version);
-        let label = if open { tr("Ver menos notas").to_owned() } else { tf("Ver las {0} notas", &[&lines.len()]) };
-        let toggle = ui.add(egui::Button::new(label).min_size(vec2(0., CONTROL_HEIGHT)));
+        let more = tf("Ver las {0} notas", &[&lines.len()]);
+        let less = tr("Ver menos notas");
+        let label = if open { less } else { more.as_str() };
+        let width = button_width(ui, &[&more, less]);
+        ui.spacing_mut().button_padding.x = TEXT_BUTTON_INSET;
+        ui.add_space(4.);
+        let toggle = ui.add(egui::Button::new(label).min_size(vec2(width, CONTROL_HEIGHT)));
         ui.ctx().accesskit_node_builder(toggle.id, |node| node.set_expanded(open));
-        if toggle.clicked() { *expanded = (!open).then(|| version.to_owned()); }
-        if expanded.as_deref() == Some(version) {
-            for text in &lines[PREVIEW..] { note(ui, text); }
+        if toggle.clicked() {
+            *expanded = (!open).then(|| version.to_owned());
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -201,7 +216,7 @@ pub(in crate::library_ui::dialogs) fn status(
     // The transfer row owns the signed offer, its progress and the retry message.
     let signed = report.and_then(|r| r.signed.as_ref()).filter(|s| !matches!(s, Ok(Some(_))));
     if catalogue.is_none() && saved.is_none() && signed.is_none() { return None; }
-    ui.separator();
+    rows::inset_controls(ui, 0, |ui| ui.separator());
     rows::inset_controls(ui, 4, |ui| {
         let mut open_release = None;
         if let Some(Err(error)) = catalogue {
@@ -232,6 +247,9 @@ pub(in crate::library_ui::dialogs) fn status(
             notes(ui, &saved.version, &saved.notes, expanded);
         }
         if let Some(signed) = signed {
+            if saved.is_some() || matches!(catalogue, Some(Ok(_))) {
+                ui.add_space(6.);
+            }
             match signed {
                 Ok(None) if report.is_some_and(|r| r.catalogue.is_none()) => { ui.label(tr("Tienes la versión más reciente.")); }
                 Err(()) => { ui.label(tr("No se pudo consultar el canal de instalación firmada.")); }
@@ -338,6 +356,53 @@ mod tests {
     }
 
     #[test]
+    fn update_title_version_switch_and_notes_share_the_same_text_edge() {
+        for (width, sidebar) in [(286., false), (442., false), (467., true), (568., true)] {
+            let ctx = Context::default();
+            ctx.enable_accesskit();
+            let mut navigation = Navigation { section: Section::Updates, ..Default::default() };
+            let mut anchor = None;
+            let label = "Automatic check";
+            let saved = SavedEdition {
+                version: "999.0.0".into(), channel: "preview".into(),
+                notes: vec!["Note".into()],
+                checked_at: chrono::DateTime::from_timestamp(1_750_000_000, 0).unwrap(),
+            };
+            for busy in [false, true] {
+                let tree = ctx.run(egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(700., 620.))),
+                    ..Default::default()
+                }, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.set_width(width);
+                        navigation.page(ui, 540., sidebar, &mut |ui, _, _| {
+                            installed(ui, true, busy, false, None);
+                            let mut automatic = true;
+                            switch(ui, &mut automatic, label);
+                            assert!(status(ui, None, Some(&saved), &mut None).is_none());
+                        });
+                    });
+                }).platform_output.accesskit_update.unwrap();
+                let bounds = |text: &str| tree.nodes.iter()
+                    .find(|(_, n)| n.value() == Some(text) || n.label() == Some(text))
+                    .unwrap_or_else(|| panic!("missing {text} at {width}")).1.bounds().unwrap();
+                let left = bounds(label).x0 + f64::from(rows::ROW_INSET);
+                let header = tf("Notas guardadas de la versión {0}", &[&saved.version]);
+                let running = format!("RustTorrent {}", env!("CARGO_PKG_VERSION"));
+                for text in [tr("Versión instalada"), running.as_str(), header.as_str()] {
+                    assert!((bounds(text).x0 - left).abs() <= 1., "{text} at {width}");
+                }
+                if sidebar {
+                    assert!((bounds(Section::Updates.label()).x0 - left).abs() <= 1.);
+                }
+                let check = bounds(tr(if busy { "Consultando versiones…" } else { "Buscar actualización" }));
+                assert_eq!(check, *anchor.get_or_insert(check));
+                assert!((check.height() - f64::from(CONTROL_HEIGHT)).abs() <= 1.);
+            }
+        }
+    }
+
+    #[test]
     fn offline_notes_expand_independently_of_the_live_check_and_its_install_actions() {
         use egui::accesskit::{Action, ActionRequest, TreeUpdate};
         let saved = SavedEdition {
@@ -364,14 +429,23 @@ mod tests {
         let header = tf("Notas guardadas de la versión {0}", &[&saved.version]);
         assert!(contains(&collapsed, &header) && contains(&collapsed, "Third") && !contains(&collapsed, "Fourth"));
         let all = tf("Ver las {0} notas", &[&4]);
-        let toggle = collapsed.nodes.iter().find(|(_, node)| node.label() == Some(all.as_str())).unwrap().0;
+        let disclosure = |tree: &TreeUpdate, caption: &str, last_note: &str| {
+            let (id, button) = tree.nodes.iter().find(|(_, n)| n.label() == Some(caption)).unwrap();
+            let note = tree.nodes.iter().find(|(_, n)| n.value() == Some(last_note)).unwrap().1.bounds().unwrap();
+            let bounds = button.bounds().unwrap();
+            assert!(bounds.y0 >= note.y1 && bounds.y0 - note.y1 <= 12.);
+            assert!((bounds.height() - f64::from(CONTROL_HEIGHT)).abs() <= 1.);
+            (*id, bounds)
+        };
+        let (toggle, more) = disclosure(&collapsed, &all, "Third");
         let click = |target| egui::Event::AccessKitActionRequest(ActionRequest { target, action: Action::Click, data: None });
         render(None, vec![click(toggle)]);
         let open = render(Some(&offline), vec![]);
         assert!(contains(&open, &header) && contains(&open, "Fourth"));
         assert!(contains(&open, tr("No se pudo conectar con rusttorrent.com. Comprueba tu conexión y vuelve a intentarlo.")));
         assert!(!contains(&open, tr("Tienes la versión más reciente.")) && !contains(&open, tr("Ver versión en GitHub")));
-        let toggle = open.nodes.iter().find(|(_, node)| node.label() == Some(tr("Ver menos notas"))).unwrap().0;
+        let (toggle, less) = disclosure(&open, tr("Ver menos notas"), "Fourth");
+        assert_eq!((more.x0, more.x1), (less.x0, less.x1));
         render(Some(&offline), vec![click(toggle)]);
         assert!(!contains(&render(Some(&offline), vec![]), "Fourth"));
     }

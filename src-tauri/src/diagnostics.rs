@@ -15,6 +15,8 @@ const PANIC_PENDING: &[u8; 13] = b"panic_report\n";
 const LIMIT: u64 = 256 * 1024;
 const INTERVAL: Duration = Duration::from_secs(60);
 
+pub(crate) mod crash;
+
 #[derive(Clone, Copy)]
 enum Event {
     Started,
@@ -334,10 +336,12 @@ pub(crate) fn open_folder(profile: &Path) -> io::Result<()> {
 struct Recorder {
     dir: Directory,
     recent: [Option<Instant>; 13],
+    pending: Option<crash::Report>,
 }
 
 impl Recorder {
     fn clear_history(&mut self) -> io::Result<()> {
+        self.pending = None;
         self.dir.remove(BACKUP)?;
         self.dir.remove(LOG)?;
         self.dir.file(LOG, Open::New)?;
@@ -393,16 +397,16 @@ impl Recorder {
         let mut recorder = Self {
             dir,
             recent: [None; 13],
+            pending: None,
         };
         let mut marker = match recorder.dir.file(MARKER, Open::New) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 let mut bytes = Vec::new();
-                recorder
-                    .dir
-                    .file(MARKER, Open::Existing)?
-                    .take(128)
-                    .read_to_end(&mut bytes)?;
+                let file = recorder.dir.file(MARKER, Open::Existing)?;
+                let modified = file.metadata()?.modified().ok();
+                file.take(129).read_to_end(&mut bytes)?;
+                recorder.pending = modified.and_then(|when| crash::recover(&bytes, when, SystemTime::now()));
                 recorder.write(
                     if bytes
                         .split(|&v| v == b'\n')
@@ -440,6 +444,8 @@ static PANIC_MARKER: Mutex<Option<PanicMarker>> = Mutex::new(None);
 struct PanicMarker {
     file: File,
     pending: bool,
+    logged: bool,
+    initial_len: u64,
 }
 
 impl PanicMarker {
@@ -448,26 +454,30 @@ impl PanicMarker {
         self.file.write_all(header)?;
         self.file.sync_data()
     }
+
+    fn record(&mut self, info: &std::panic::PanicHookInfo<'_>, logged: bool) -> io::Result<()> {
+        self.pending = true;
+        self.logged = logged;
+        self.write_header(PANIC_PENDING)?;
+        self.file.seek(io::SeekFrom::End(0))?;
+        crash::write_site(&mut self.file, info.location())?;
+        self.file.sync_data()
+    }
 }
 
 pub(crate) fn install_private_panic_hook() {
     HOOK.call_once(|| {
-        std::panic::set_hook(Box::new(|_| {
-            if let Ok(active) = ACTIVE.try_lock()
-                && let Some(store) = active.upgrade()
-                && let Ok(mut log) = store.try_lock()
-                && log.write(Event::Panic).is_ok()
-            {
-                return;
-            }
-            // A panic can happen inside the logger, or while another thread
-            // owns it. This descriptor already belongs to the private session.
+        std::panic::set_hook(Box::new(|info| {
+            let logged = ACTIVE.try_lock().ok()
+                .and_then(|active| active.upgrade())
+                .is_some_and(|store| store.try_lock().is_ok_and(|mut log| log.write(Event::Panic).is_ok()));
+            // Record the exception even when the log succeeded. A caught
+            // panic is cleared by normal shutdown. No log is read for reports.
             if let Ok(mut slot) = PANIC_MARKER.try_lock()
                 && let Some(marker) = slot.as_mut()
                 && !marker.pending
             {
-                marker.pending = true;
-                let _ = marker.write_header(PANIC_PENDING);
+                let _ = marker.record(info, logged);
             }
         }))
     });
@@ -516,6 +526,7 @@ pub(crate) fn clear_history() -> io::Result<()> {
     if let Some(marker) = slot.as_mut()
         && marker.pending
     {
+        marker.file.set_len(marker.initial_len)?;
         marker.write_header(SESSION_OPEN)?;
         marker.pending = false;
     }
@@ -534,15 +545,20 @@ pub(crate) struct Session {
 impl Session {
     pub(crate) fn start(profile: &Path) -> io::Result<Self> {
         install_private_panic_hook();
-        let (recorder, marker) = Recorder::begin(profile)?;
+        let (recorder, mut marker) = Recorder::begin(profile)?;
+        // Preserve local logging even if no space is available for the small
+        // version record. Legacy or incomplete markers never trigger consent.
+        let _ = crash::arm(&mut marker);
         // Keep the exception filter's append handle independent of this
         // writer's seek position. Both refer to the same validated file.
         let fallback = recorder
             .dir
             .file(MARKER, Open::Rewrite)
             .map(|file| PanicMarker {
+                initial_len: file.metadata().map_or(SESSION_OPEN.len() as u64, |m| m.len()),
                 file,
                 pending: false,
+                logged: false,
             });
         *PANIC_MARKER.lock().unwrap_or_else(|e| e.into_inner()) = fallback.ok();
         let recorder = Arc::new(Mutex::new(recorder));
@@ -567,7 +583,14 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()
-            .is_some_and(|marker| marker.pending);
+            .is_some_and(|marker| {
+                // If deleting the marker fails, preserve the old local event
+                // code but never present a clean exit as a reportable crash.
+                if marker.pending {
+                    let _ = marker.file.set_len(SESSION_OPEN.len() as u64);
+                }
+                marker.pending && !marker.logged
+            });
         let mut recorder = store.lock().unwrap_or_else(|e| e.into_inner());
         if pending && recorder.write(Event::Panic).is_err() {
             // Preserve the marker for the next launch if the log is still busy.
@@ -679,15 +702,15 @@ mod native {
                 .env("RUSTTORRENT_NATIVE_TEST_PROFILE", profile.path())
                 .output()?;
             assert!(result.status.success());
-            assert_eq!(
-                std::fs::read(
-                    profile
-                        .path()
-                        .join("diagnostics")
-                        .join(super::super::MARKER)
-                )?,
-                b"session_open\nnative_exception\n"
-            );
+            let path = profile.path().join("diagnostics").join(super::super::MARKER);
+            let bytes = std::fs::read(&path)?;
+            assert!(bytes.starts_with(b"session_open\nrt1 "));
+            assert!(bytes.ends_with(b"\nnative_exception\n"));
+            let recorded = path.metadata()?.modified()?;
+            let report = super::super::crash::recover(&bytes, recorded, recorded).unwrap();
+            assert_eq!(report.kind(), "native_exception");
+            assert_eq!(report.site(), "unknown");
+            assert_eq!(report.version(), env!("CARGO_PKG_VERSION"));
             Ok(())
         }
     }
@@ -865,6 +888,19 @@ mod tests {
             return;
         }
         let mut session = Session::start(Path::new(&profile)).unwrap();
+        if mode == "review" {
+            let report = crash::take_pending().expect("previous exception available");
+            assert_eq!(report.kind(), "panic");
+            assert_eq!(report.version(), env!("CARGO_PKG_VERSION"));
+            assert!(crash::take_pending().is_none());
+            session.finish();
+            return;
+        }
+        if mode == "dismissed" {
+            assert!(crash::take_pending().is_none());
+            session.finish();
+            return;
+        }
         if mode.is_empty() {
             panic!("private-panic-payload.mkv");
         }
@@ -907,9 +943,13 @@ mod tests {
             match mode {
                 "busy" => {
                     assert!(!status.success());
-                    assert_eq!(fs::read(dir.join(MARKER))?, PANIC_PENDING);
+                    let marker = fs::read(dir.join(MARKER))?;
+                    assert!(marker.starts_with(PANIC_PENDING));
+                    assert!(!String::from_utf8_lossy(&marker).contains("private-panic-payload"));
                     assert!(!fs::read_to_string(dir.join(LOG))?.contains("panic"));
-                    drop(Recorder::begin(profile.path())?);
+                    let (recorder, active) = Recorder::begin(profile.path())?;
+                    assert_eq!(recorder.pending.as_ref().unwrap().kind(), "panic");
+                    drop((recorder, active));
                     drop(Recorder::begin(profile.path())?);
                     let log = fs::read_to_string(dir.join(LOG))?;
                     assert_eq!(log.matches("previous_rust_panic").count(), 1);
@@ -962,6 +1002,8 @@ mod tests {
         assert!(dir.join(MARKER).exists());
         let text = fs::read_to_string(dir.join(LOG))?;
         assert!(text.contains(" panic\n") && !text.contains("private-panic-payload"));
+        assert!(test_process(profile.path(), "review")?.success());
+        assert!(test_process(profile.path(), "dismissed")?.success());
         Ok(())
     }
 

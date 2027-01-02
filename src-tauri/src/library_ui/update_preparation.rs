@@ -7,6 +7,10 @@ mod tests;
 #[derive(Default)]
 pub(super) struct Preparation {
     active: Option<Download>,
+    #[cfg(windows)]
+    tray_since: Option<Instant>,
+    #[cfg(windows)]
+    validation: Option<Arc<()>>,
     pub(super) handoff_job: Option<u64>,
     #[cfg(windows)]
     handoff_offer: Option<String>,
@@ -32,7 +36,7 @@ struct Download {
 
 impl Preparation {
     #[cfg(windows)]
-    fn restore_attempt(&mut self, version: semver::Version) {
+    pub(super) fn restore_attempt(&mut self, version: semver::Version) {
         let same_version = |offer: &str|
             semver::Version::parse(offer).is_ok_and(|v| v.cmp_precedence(&version).is_eq());
         if let Some(active) = &self.active && !active.manual && same_version(&active.version) {
@@ -45,6 +49,24 @@ impl Preparation {
             self.clear_error();
         }
         self.previous_install = Some(version);
+    }
+
+    #[cfg(windows)]
+    pub(super) fn tray_ready(&mut self, idle: bool, now: Instant) -> bool {
+        // A quick hide and restore must never turn into an app restart.
+        if !idle {
+            self.tray_since = None;
+            if self.handoff_job.is_none() {
+                self.validation = None;
+            }
+            return false;
+        }
+        let since = *self.tray_since.get_or_insert(now);
+        self.validation.is_none() && now.saturating_duration_since(since) >= Duration::from_secs(30)
+    }
+
+    pub(super) fn accepting_download(&self) -> bool {
+        self.active.as_ref().is_some_and(|d| !d.cancel.is_cancelled())
     }
 
     pub(super) fn downloading(&self) -> bool {
@@ -74,6 +96,8 @@ impl Preparation {
     }
 
     pub(super) fn discard_package(&mut self) {
+        #[cfg(windows)]
+        { self.validation = None; }
         if let Some(package) = self.package.take() {
             self.manual_only = Some(package.version.clone());
             self.clear_error();
@@ -107,6 +131,8 @@ impl Preparation {
         }
         if self.package.as_ref().is_some_and(|p| Some(p.version.as_str()) != offered) {
             self.package = None;
+            #[cfg(windows)]
+            { self.validation = None; }
         }
         // One automatic attempt per successful check. An ordinary repaint never retries a failure.
         self.attempted = self.package.is_some() || self.active.as_ref().is_some_and(|d| !d.cancel.is_cancelled());
@@ -229,8 +255,92 @@ impl LibraryUi {
         }
     }
 
+    pub(super) fn refresh_offer(&mut self) {
+        // A replacement may have shipped while the package was downloading.
+        // Never allow that stale offer to start another download on repaint.
+        self.preparation.package = None;
+        self.preparation.clear_error();
+        if let Some(report) = self.update_report.as_mut() {
+            report.signed = None;
+        }
+        if let Some(monitor) = &self.update_monitor {
+            self.checking_updates = Some(crate::i18n::active());
+            monitor.check_now();
+        }
+    }
+
+    #[cfg(not(windows))]
     pub(super) fn handoff_update(&mut self, ctx: &Context, desktop: &Arc<Desktop>, hidden: bool) {
         self.handoff_update_with(ctx, desktop, move |package| package.install(hidden));
+    }
+
+    #[cfg(windows)]
+    pub(super) fn handoff_update(&mut self, ctx: &Context, desktop: &Arc<Desktop>, hidden: bool) {
+        if self.busy || !self.accepts_shell_requests() || self.preparation.validation.is_some() {
+            return;
+        }
+        let Some(package) = &self.preparation.package else { return };
+        let validate = package.validate_latest();
+        let token = Arc::new(());
+        self.preparation.validation = Some(token.clone());
+        let task = async move { Ok(Change::InstallValidated(token, validate.await)) };
+        if hidden {
+            // Keep Explorer and the tray responsive while checking the feed.
+            let (tx, wake) = (self.sender.clone(), ctx.clone());
+            desktop.runtime.spawn(async move {
+                let _ = tx.send((0, task.await));
+                wake.request_repaint_of(egui::ViewportId::ROOT);
+            });
+        } else {
+            // Explicit confirmation belongs to the attached or detached editor.
+            self.run(ctx, desktop, task);
+            self.preparation.handoff_job = Some(self.job);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn finish_validation(
+        &mut self, ctx: &Context, desktop: &Arc<Desktop>, job: u64,
+        token: &Arc<()>, validation: crate::updates::Validation,
+    ) {
+        use crate::updates::Validation;
+        let automatic = job == 0;
+        if !automatic {
+            if self.preparation.handoff_job != Some(job) { return; }
+            self.preparation.handoff_job = None;
+        }
+        if !self.preparation.validation.as_ref().is_some_and(|active| Arc::ptr_eq(active, token)) {
+            return;
+        }
+        self.preparation.validation = None;
+        if !self.preparation.confirmed(self.update_report.as_ref()) { return; }
+        match validation {
+            Validation::Changed => self.refresh_offer(),
+            Validation::Unavailable => {
+                // Keep the verified bytes while offline, without starting MSI.
+                if let Some(report) = &mut self.update_report {
+                    report.signed = Some(Err(()));
+                }
+                if let Some(monitor) = &self.update_monitor {
+                    monitor.retry_package(Instant::now());
+                }
+            }
+            Validation::Current => {
+                if self.checking_updates.is_some() { return; }
+                if automatic && (!self.hidden_in_tray || !self.automatic_install_ready(desktop)) {
+                    return;
+                }
+                if !automatic && (self.detached_file.is_some() || self.watch.is_some()
+                    || self.play_after_selection.is_some() || self.shell_delivery_pending
+                    || !self.queue.is_empty() || !self.magnet_batches.is_empty()
+                    || !self.native_editors.is_empty()
+                    || !matches!(self.dialog, Some(Dialog::Settings(_))))
+                {
+                    return;
+                }
+                self.handoff_update_with(ctx, desktop, move |package| package.install(automatic));
+            }
+        }
     }
 
     fn handoff_update_with(

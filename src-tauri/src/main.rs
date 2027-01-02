@@ -140,6 +140,7 @@ impl Application {
             .or_else(update_recovery::relaunch_result) {
             library.resume_after_update(result);
         }
+        library.review_last_crash();
         library.start_update_monitor(_ctx, &shared);
         library.usage = usage::start(&shared.state_dir, &shared.runtime);
         #[cfg(windows)]
@@ -206,7 +207,10 @@ impl eframe::App for Application {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(windows)]
         {
-            self.library.hidden_in_tray = self.windows.bridge.is_hidden();
+            // A restore queued during an update check must win before the
+            // result can commit a background installation in this frame.
+            self.windows.take_action(ctx);
+            self.library.hidden_in_tray = self.windows.background_idle();
             self.windows.begin_frame(ctx, &self.library);
             if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))))
                 && let Some(result) = update_recovery::take_result(&self.desktop.state_dir)
@@ -417,6 +421,28 @@ fn start() -> Result<()> {
     Ok(())
 }
 
+fn library_viewport(background: bool) -> egui::ViewportBuilder {
+    // The native caption identifies the running binary, even after a new
+    // package is staged. Keep the app ID and eframe name stable across updates.
+    egui::ViewportBuilder::default()
+        .with_title(concat!("RustTorrent · v", env!("CARGO_PKG_VERSION")))
+        .with_visible(!background)
+        .with_app_id("app.rusttorrent.desktop")
+        .with_inner_size([1120.0, 720.0])
+        .with_min_inner_size([680.0, 470.0])
+}
+
+#[test]
+fn library_caption_identifies_the_running_version_even_when_started_in_the_tray() {
+    let expected = format!("RustTorrent · v{}", env!("CARGO_PKG_VERSION"));
+    for background in [false, true] {
+        let viewport = library_viewport(background);
+        assert_eq!(viewport.title.as_deref(), Some(expected.as_str()));
+        assert_eq!(viewport.visible, Some(!background));
+        assert_eq!(viewport.app_id.as_deref(), Some("app.rusttorrent.desktop"));
+    }
+}
+
 fn run_primary(
     state_dir: PathBuf,
     data_override: Option<PathBuf>,
@@ -458,12 +484,7 @@ fn run_primary(
         Ok(desktop)
     });
     let display = progress.clone();
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("RustTorrent")
-        .with_visible(!background)
-        .with_app_id("app.rusttorrent.desktop")
-        .with_inner_size([1120.0, 720.0])
-        .with_min_inner_size([680.0, 470.0]);
+    let mut viewport = library_viewport(background);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icons/128x128.png")) {
         viewport = viewport.with_icon(icon);
     }

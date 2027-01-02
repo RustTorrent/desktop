@@ -27,13 +27,17 @@ For a new profile, setup offers two independent choices. You can start RustTorre
 
 ### Updates
 
+The library title shows the version you are running. RustTorrent can download an update while you work. To let it install automatically, pause transfers, close the player and finish any edits. Leave the installed app in the Windows notification area for 30 seconds. Restoring the window while it waits cancels the countdown.
+
+Just before installation, RustTorrent checks the latest release again. If the offer has changed, it discards the superseded package and checks for the current one. If the service is unreachable, the verified download waits. You can also choose **Install** in **Settings → Updates**.
+
 If the connection drops, RustTorrent can resume the MSI in the same session when the server confirms the file identity and byte range. Otherwise a full response replaces the partial file. An invalid range stops the download. RustTorrent verifies the entire installer before handing it to Windows.
 
 After several interrupted attempts, an automatic download checks the release again in 5 minutes, then 15 minutes, then hourly. Cancelling the download stops retries for that version in the current session. A signature failure never triggers a network retry.
 
 If **Install** is unavailable, save or discard open edits and close the player. You can still download the update while you work.
 
-RustTorrent checks for updates at startup and every 24 hours by default. Automatic installation waits for an idle library, a closed player and paused transfers. To check now or change these preferences, open **Settings → Updates**. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
+RustTorrent checks for updates at startup and every 24 hours by default. To check now or change these preferences, open **Settings → Updates**. RustTorrent reads the [release notes](https://rusttorrent.com/versions/windows.json) from the website. Starting with 0.199.0, it checks [updates.rusttorrent.com/latest.json](https://updates.rusttorrent.com/latest.json) for the installer URL and signature. The [previous address](https://rusttorrent.com/updates/latest.json) remains active so 0.198.0 can update in place.
 
 Installers come from [GitHub Releases](https://github.com/RustTorrent/desktop/releases). Before installation, the updater verifies the package against the [embedded public key](src-tauri/update.pub) and checks the signed version and installer type. This signature is separate from Windows Authenticode.
 
@@ -162,6 +166,16 @@ If the originals change, select the source again and create a new `.torrent`. If
 ## Connections and diagnostics
 
 Peers and trackers can see your IP address. RustTorrent starts outbound connections by default and can upload pieces over those connections. A magnet without trackers may need **Settings → Connection → Accept incoming connections and use DHT**. Restart the app after changing that setting.
+
+### Review a crash report
+
+If RustTorrent detects a crash, the next time you open the library you can review a report. Choose **Send report** to share that incident or **Cancel** to discard it. Closing the prompt or pressing Escape also discards it. Usage statistics are a separate preference. A failed submission waits for you to choose whether to retry.
+
+The preview lists the affected version, operating system and architecture, failure type, component, approximate time in the app, a failure code and a random reference. A code may be unavailable for a native exception. Keep the reference if you contact support. It identifies one report and cannot be used to connect to your computer.
+
+RustTorrent excludes file names, paths, peer addresses, torrent links, logs, memory dumps and device identifiers. A local crash marker older than seven days is ignored. Cloudflare processes the connection IP in transit. The private dashboard keeps reports for up to 30 days, outside backups.
+
+### Local diagnostics
 
 To investigate a problem, open **Settings → Diagnostics → Open log folder**. The local `debug.log` records incident categories and times. When reporting a problem, include the application version, Windows version and steps to reproduce it. Remove personal paths, peer addresses, magnet links and private tracker URLs from screenshots and reports.
 

@@ -391,6 +391,10 @@ impl LibraryUi {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        #[cfg(windows)]
+        if let Some(version) = crate::update_recovery::previous_attempt(&d.state_dir) {
+            self.preparation.restore_attempt(version);
+        }
         self.updates = Some(prefs);
         if crate::updates::configured() || crate::updates::catalogue::available() {
             self.update_monitor = Some(update_monitor::Monitor::start(
@@ -400,8 +404,16 @@ impl LibraryUi {
     }
 
     pub(super) fn install_update_when_idle(&mut self, ctx: &Context, d: &Arc<Desktop>) {
+        #[cfg(windows)]
+        {
+            let ready = self.hidden_in_tray && self.automatic_install_ready(d);
+            if self.preparation.tray_ready(ready, Instant::now()) {
+                self.handoff_update(ctx, d, true);
+            }
+        }
+        #[cfg(not(windows))]
         if self.automatic_install_ready(d) {
-            self.handoff_update(ctx, d, self.hidden_in_tray);
+            self.handoff_update(ctx, d, false);
         }
     }
 
@@ -427,7 +439,7 @@ impl LibraryUi {
         if self.detached_file.is_some() || self.watch.is_some() || self.play_after_selection.is_some() {
             return Some(InstallBlock::Player);
         }
-        if self.dialog.is_some() || !self.native_editors.is_empty() {
+        if self.dialog.is_some() || !self.native_editors.is_empty() || self.crash_review.is_some() {
             return Some(InstallBlock::Editor);
         }
         if self.shell_delivery_pending || !self.queue.is_empty() || !self.magnet_batches.is_empty() {
@@ -467,7 +479,7 @@ impl LibraryUi {
                 ui, target,
                 ("Buscar actualizaciones al iniciar y cada día", &mut updates.check),
                 crate::updates::configured().then_some((
-                    "Instalar automáticamente cuando la biblioteca esté inactiva", &mut updates.install,
+                    "Instalar en segundo plano al dejar RustTorrent en la bandeja", &mut updates.install,
                 )),
                 "Activa la búsqueda periódica para poder elegir la instalación automática.",
             );

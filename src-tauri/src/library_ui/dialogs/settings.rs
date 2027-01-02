@@ -198,7 +198,7 @@ impl Section {
                 "Versión instalada",
                 "Buscar actualización",
                 "Buscar actualizaciones al iniciar y cada día",
-                "Instalar automáticamente cuando la biblioteca esté inactiva",
+                "Instalar en segundo plano al dejar RustTorrent en la bandeja",
             ],
             Self::Updates if crate::updates::catalogue::available() => &[
                 "Versión instalada",
@@ -542,7 +542,7 @@ impl Navigation {
                         + 20.
                 })
                 .sum();
-            rows::inset_page(ui, width, |ui| {
+            rows::inset_page(ui, width, rows::PAGE_INSET, |ui| {
                 if ui.available_width() >= tabs_width {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.;
@@ -652,13 +652,19 @@ impl Navigation {
                                 });
                         })
                     });
-                ui.add_space(10.);
+                // Keep the section title still when the rows supply their own gutter.
+                let trim = if self.rows_supply_insets() { rows::ROW_INSET - rows::PAGE_INSET } else { 0 };
+                ui.add_space(10. - f32::from(trim));
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
                     self.page(ui, height, true, &mut page);
                 });
             });
         }
+    }
+
+    fn rows_supply_insets(&self) -> bool {
+        self.section == Section::Updates && self.query.trim().is_empty()
     }
 
     fn page(
@@ -681,7 +687,11 @@ impl Navigation {
                 scroll = scroll.vertical_scroll_offset(0.);
             }
             scroll.show(ui, |ui| {
-                rows::inset_page(ui, content_width.min(ui.available_width()), |ui| {
+                // In the sidebar layout each update row already leaves room
+                // for its hover surface. Avoid adding a second gutter to them.
+                let row_inset = show_heading && self.rows_supply_insets();
+                let inset = if row_inset { 0 } else { rows::PAGE_INSET };
+                rows::inset_page(ui, content_width.min(ui.available_width()), inset, |ui| {
                     ui.add_space(5.);
                     // Keep errors and their expandable details in the scrollable
                     // page. A failed write must never push Save below the window.
@@ -697,7 +707,10 @@ impl Navigation {
                         self.search_results(ui);
                         return;
                     }
-                    if show_heading {
+                    if row_inset {
+                        rows::inset_controls(ui, 0, |ui| ui.heading(self.section.label()));
+                        ui.add_space(4.);
+                    } else if show_heading {
                         ui.heading(self.section.label());
                         ui.add_space(9.);
                     }
@@ -1352,7 +1365,7 @@ mod tests {
     #[test]
     fn a_search_for_a_dependent_switch_focuses_the_control_that_can_be_changed() {
         let parent = "Buscar actualizaciones al iniciar y cada día";
-        let child = "Instalar automáticamente cuando la biblioteca esté inactiva";
+        let child = "Instalar en segundo plano al dejar RustTorrent en la bandeja";
         let hint = "Activa la búsqueda periódica para poder elegir la instalación automática.";
         for (available, enabled) in [(true, false), (true, true), (false, false)] {
             let ctx = Context::default();

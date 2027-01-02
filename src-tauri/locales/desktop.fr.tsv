@@ -370,7 +370,7 @@ Al reiniciar, otros pares podrán conectarse a tu equipo.	Au redémarrage, les p
 Al reiniciar, tu equipo solo usará conexiones salientes.	Au redémarrage, seules les connexions sortantes seront permises.
 Buscar actualizaciones al iniciar y cada día	Rechercher les mises à jour au démarrage et chaque jour
 Activa la búsqueda periódica para poder elegir la instalación automática.	Activez la recherche périodique pour pouvoir choisir l’installation automatique.
-Instalar automáticamente cuando la biblioteca esté inactiva	Installer automatiquement lorsque la bibliothèque est inactive
+Instalar en segundo plano al dejar RustTorrent en la bandeja	Installer en arrière-plan dans la zone de notification
 Buscar actualización	Rechercher une mise à jour
 Esta compilación de prueba se actualiza con el instalador.	Utilisez le programme d’installation pour mettre à jour cette version de test.
 Buscando los archivos del magnet…	Recherche des fichiers du lien magnet…
@@ -732,7 +732,7 @@ La descarga se interrumpió. RustTorrent volverá a consultar la versión autom�
 No se pudo verificar el instalador. Vuelve a buscar actualizaciones.	Impossible de vérifier le programme d’installation. Relancez la recherche de mises à jour.
 No se pudo preparar la actualización.	Impossible de préparer la mise à jour.
 Paquete verificado. La instalación automática espera a que las transferencias estén en pausa.	Paquet vérifié. L’installation automatique attend que tous les transferts soient en pause.
-Paquete verificado. Cierra los diálogos para que se instale cuando la biblioteca esté inactiva.	Paquet vérifié. Fermez les boîtes de dialogue pour permettre l’installation lorsque la bibliothèque est inactive.
+Paquete verificado. Se instalará en la bandeja cuando no haya transferencias activas.	Paquet vérifié. L’installation se fera dans la zone de notification quand aucun transfert ne sera actif.
 No hay un canal de actualización configurado.	Aucun canal de mise à jour n’est configuré.
 Tu instalación es posterior a la versión publicada.	Votre version est plus récente que la version publiée.
 En pruebas	En test
@@ -1197,3 +1197,30 @@ Una pausa por descarga al terminar y alcanzar el ratio.	Une pause par transfert 
 Elige cuándo pausar cada transferencia terminada.	Choisissez quand suspendre chaque transfert terminé.
 Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.	Une seule pause par transfert. Le ratio divise le volume envoyé par le volume reçu des pairs. La reprise se fait sans objectif.
 Pausa las nuevas transferencias al terminar y cumplir el objetivo elegido.	Met en pause les nouveaux transferts une fois le téléchargement terminé et l’objectif atteint.
+Excepción de Windows	Exception Windows
+Fallo interno de Rust	Erreur interne de Rust
+Motor de transferencias	Moteur de transfert
+Inicio de la aplicación	Démarrage de l’application
+Otro componente	Autre composant
+Sin determinar	Indéterminé
+Menos de un minuto	Moins d’une minute
+De 1 a 10 minutos	De 1 à 10 minutes
+De 10 a 60 minutos	De 10 à 60 minutes
+Más de una hora	Plus d’une heure
+Versión afectada	Version concernée
+Tipo de fallo	Type d’erreur
+Componente	Composant
+Tiempo en uso	Durée d’utilisation
+Código del fallo	Code de l’erreur
+Informe enviado	Rapport envoyé
+RustTorrent se cerró de forma inesperada	RustTorrent s’est fermé de façon inattendue
+Gracias por ayudarnos a investigar el fallo. Conserva esta referencia por si necesitas contactar con el equipo.	Merci de nous aider à comprendre le problème. Gardez cette référence si vous souhaitez contacter l’équipe.
+¿Quieres enviar estos datos al equipo de RustTorrent para investigar el fallo?	Envoyer ces informations à l’équipe de RustTorrent pour analyser le problème ?
+Referencia	Référence
+Copiar referencia	Copier la référence
+Copiada	Copiée
+No se pudo confirmar el envío. Puedes reintentarlo con la misma referencia.	L’envoi n’a pas pu être confirmé. Vous pouvez réessayer avec la même référence.
+Enviando el informe…	Envoi du rapport…
+El envío es opcional. No incluye nombres de archivos, rutas, direcciones de pares ni registros. El informe se conserva durante 30 días.	L’envoi est facultatif. Le rapport ne contient ni noms de fichiers, ni chemins, ni adresses de pairs, ni journaux. Il est conservé 30 jours.
+Reintentar envío	Réessayer
+Enviar informe	Envoyer le rapport

@@ -352,7 +352,34 @@ impl InstallResult {
     }
 }
 
-fn install(package: &Path) -> Result<InstallResult> {
+// A portable copy must not silently update another installation and then
+// relaunch its own outdated image. Never use registry data to start a process.
+fn is_install_target(original: &Path, directory: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    if !directory.is_absolute() || !matches!(directory.components().next(),
+        Some(Component::Prefix(drive)) if matches!(drive.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    ) { return false; }
+    let installed = directory.join("rusttorrent.exe");
+    match (original.canonicalize(), installed.canonicalize()) {
+        (Ok(running), Ok(expected)) => running == expected,
+        _ => false,
+    }
+}
+
+fn registered_target(original: &Path) -> bool {
+    use winreg::{RegKey, enums::{HKEY_CURRENT_USER, KEY_QUERY_VALUE}};
+    let key = r"Software\RustTorrent\Desktop\UserInstall";
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(key, KEY_QUERY_VALUE)
+        .and_then(|installation| installation.get_value::<OsString, _>("InstallDir"))
+        .is_ok_and(|dir| is_install_target(original, Path::new(&dir)))
+}
+
+fn installer_display(hidden: bool) -> &'static str {
+    if hidden { "/qn" } else { "/passive" }
+}
+
+fn install(package: &Path, hidden: bool) -> Result<InstallResult> {
     let installer = system_installer()?;
     let mut cmd = Command::new(&installer);
     crate::update_recovery::clear_environment(&mut cmd);
@@ -360,7 +387,7 @@ fn install(package: &Path) -> Result<InstallResult> {
         .current_dir(installer.parent().context(UNREADY)?)
         .arg("/i")
         .arg(package)
-        .args(["/passive", "/norestart"])
+        .args([installer_display(hidden), "/norestart"])
         // Windows Installer expects both quote characters to clear this public property.
         .raw_arg(r#"ALLUSERS="""#)
         .status()?;
@@ -430,6 +457,7 @@ pub(crate) fn run_helper() -> Result<()> {
     io::stdin().lock().take(MAX_REQUEST as u64 + 1).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= MAX_REQUEST, UNREADY);
     let request: Request = serde_json::from_slice(&bytes)?;
+    ensure!(!request.hidden || registered_target(&original), UNREADY);
     let path = stage.join(PACKAGE_NAME);
     let mut package = guarded_file(&path)?;
     let identity = FileId::read(&package)?;
@@ -442,7 +470,12 @@ pub(crate) fn run_helper() -> Result<()> {
     reply.flush()?;
     drop(reply);
     let result = finish_installation(
-        HANDLE(parent.as_raw_handle()), guard, package, identity, &path, install, std::thread::sleep,
+        HANDLE(parent.as_raw_handle()), guard, package, identity, &path,
+        |package| {
+            crate::update_recovery::record_handoff(&profile, &request.version);
+            install(package, request.hidden)
+        },
+        std::thread::sleep,
     )?;
     if let Some(mut desktop) = relaunch_command(&original, stage, &request, result)? {
         desktop.spawn()?;
@@ -454,6 +487,28 @@ pub(crate) fn run_helper() -> Result<()> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_portable_copy_cannot_silently_update_a_different_installation() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let folder = root.path().join("Installed client");
+        fs::create_dir(&folder)?;
+        let registered = folder.join("rusttorrent.exe");
+        let portable = root.path().join("rusttorrent.exe");
+        fs::write(&registered, b"same image")?;
+        fs::copy(&registered, &portable)?;
+        assert!(is_install_target(&registered, &folder));
+        assert!(!is_install_target(&portable, &folder));
+        assert!(!is_install_target(&registered, Path::new("relative")));
+        assert!(!is_install_target(&registered, &root.path().join("missing")));
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_background_handoff_uses_a_quiet_install() {
+        assert_eq!(installer_display(true), "/qn");
+        assert_eq!(installer_display(false), "/passive");
+    }
 
     struct TestStage(PathBuf);
 

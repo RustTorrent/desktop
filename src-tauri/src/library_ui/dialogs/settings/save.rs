@@ -127,7 +127,7 @@ impl fmt::Display for Setting {
                 "{} {} · {} {}",
                 tr("Buscar actualizaciones al iniciar y cada día"),
                 prefs.check,
-                tr("Instalar automáticamente cuando la biblioteca esté inactiva"),
+                tr("Instalar en segundo plano al dejar RustTorrent en la bandeja"),
                 prefs.install
             ),
             Self::Language(language) => f.write_str(language.label()),

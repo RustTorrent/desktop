@@ -37,6 +37,15 @@ jobs:
           library_ui::transfer_menu::tests::keyboard::opening_the_folder_is_a_fresh_shortcut_on_the_focused_row
           library_ui::transfer_menu::tests::keyboard::a_single_transfer_can_outgrow_the_remembered_group_menu_width
 
+      - name: Check background installation and consent for crash reports
+        timeout-minutes: 3
+        run: >-
+          cargo test --locked --release -p rusttorrent --bin rusttorrent --
+          update_preparation:: update_recovery:: updates::freshness
+          update_handoff:: crash_review:: diagnostics::crash::
+          update_title_version library_caption_identifies offline_notes_expand
+          --test-threads=1
+
       - name: Test library file search, paging and keyboard focus
         timeout-minutes: 2
         run: >-

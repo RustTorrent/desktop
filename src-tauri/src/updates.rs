@@ -145,7 +145,8 @@ fn client(channel: &Channel) -> Result<reqwest::Client> {
 async fn latest(client: &reqwest::Client, channel: &Channel, installed: &str) -> Result<Option<(String, Artifact)>> {
     let response = client
         .get(channel.endpoint.clone())
-        .timeout(Duration::from_secs(30))
+        .header(reqwest::header::CACHE_CONTROL, "no-cache")
+        .timeout(Duration::from_secs(8))
         .send()
         .await?
         .error_for_status()?;
@@ -172,8 +173,79 @@ async fn latest(client: &reqwest::Client, channel: &Channel, installed: &str) ->
     Ok(offer)
 }
 
+// Consume the authenticated offer once. In the normal automatic path the
+// download can start without a second manifest round trip. Installation
+// always makes its own independent request, even for a just-downloaded MSI.
+struct Offer {
+    checked: std::time::Instant,
+    version: String,
+    artifact: Artifact,
+}
+
+impl Offer {
+    fn take(self, version: &str) -> Option<(String, Artifact)> {
+        (self.version == version && self.checked.elapsed() < Duration::from_secs(30))
+            .then_some((self.version, self.artifact))
+    }
+}
+
+static OFFER: std::sync::Mutex<Option<Offer>> = std::sync::Mutex::new(None);
+
 async fn check_signed(channel: &Channel) -> Result<Option<String>> {
-    Ok(latest(&client(channel)?, channel, env!("CARGO_PKG_VERSION")).await?.map(|(version, _)| version))
+    let result = latest(&client(channel)?, channel, env!("CARGO_PKG_VERSION")).await;
+    let mut slot = OFFER.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = None;
+    let Some((version, artifact)) = result? else { return Ok(None) };
+    *slot = Some(Offer { checked: std::time::Instant::now(), version: version.clone(), artifact });
+    Ok(Some(version))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Validation {
+    Current,
+    Changed,
+    Unavailable,
+}
+
+impl Validation {
+    fn compare(version: &str, signature: &str, fresh: Result<Option<(String, Artifact)>>) -> Self {
+        match fresh {
+            Ok(Some((offered, file))) if offered == version => {
+                if file.signature.trim() == signature { Self::Current } else { Self::Changed }
+            }
+            Ok(_) => Self::Changed,
+            Err(_) => Self::Unavailable,
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Package {
+    pub(crate) fn validate_latest(&self) -> impl Future<Output = Validation> + Send + 'static + use<> {
+        let version = self.version.clone();
+        let signature = STANDARD.encode(self.signature_text.as_bytes());
+        async move {
+            let Some(channel) = CHANNEL.as_ref() else { return Validation::Unavailable };
+            let Ok(client) = client(channel) else { return Validation::Unavailable };
+            let fresh = latest(&client, channel, env!("CARGO_PKG_VERSION")).await;
+            Validation::compare(&version, &signature, fresh)
+        }
+    }
+}
+
+#[derive(Debug)]
+struct OfferChanged;
+
+impl std::fmt::Display for OfferChanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("La versión disponible ha cambiado.")
+    }
+}
+
+impl std::error::Error for OfferChanged {}
+
+pub(crate) fn offer_changed(error: &anyhow::Error) -> bool {
+    error.is::<OfferChanged>()
 }
 
 #[derive(Default)]
@@ -204,7 +276,15 @@ pub(crate) async fn check(language: crate::i18n::Preference) -> Check {
             None
         }
     };
-    let (catalogue, signed) = tokio::join!(catalogue, signed);
+    // Release notes are optional. Bound their impact on automatic downloads
+    // when only the independent catalogue server is slow.
+    let notes = async {
+        match tokio::time::timeout(Duration::from_secs(4), catalogue).await {
+            Ok(value) => value,
+            Err(_) => Some(Err(catalogue::Failure::Network)),
+        }
+    };
+    let (catalogue, signed) = tokio::join!(notes, signed);
     Check { language, catalogue, signed }
 }
 
@@ -252,7 +332,9 @@ pub(crate) async fn download(version: &str, progress: &storage::Progress) -> Res
         .try_lock()
         .context("Ya hay una actualización en curso.")?;
     let channel = CHANNEL.as_ref().context("No hay un canal de actualización configurado.")?;
-    download_from(&client(channel)?, channel, env!("CARGO_PKG_VERSION"), version, progress)
+    let cached = OFFER.lock().unwrap_or_else(|e| e.into_inner()).take()
+        .and_then(|offer| offer.take(version));
+    download_from(&client(channel)?, channel, env!("CARGO_PKG_VERSION"), version, progress, cached)
         .await.map_err(download_error)
 }
 
@@ -279,11 +361,13 @@ fn download_error(error: anyhow::Error) -> anyhow::Error {
 
 async fn download_from(
     client: &reqwest::Client, channel: &Channel, installed: &str, version: &str, progress: &storage::Progress,
+    cached: Option<(String, Artifact)>,
 ) -> Result<Package> {
-    let (release, artifact) = latest(client, channel, installed)
-        .await?
-        .context("No hay una actualización disponible.")?;
-    ensure!(release == version, "La versión disponible ha cambiado.");
+    let (release, artifact) = match cached {
+        Some(offer) => offer,
+        None => latest(client, channel, installed).await?.ok_or(OfferChanged)?,
+    };
+    if release != version { return Err(OfferChanged.into()); }
     let signature_text = String::from_utf8(STANDARD.decode(artifact.signature.trim())?)?;
     let sig = Signature::decode(&signature_text)?;
     #[cfg(windows)]
@@ -514,7 +598,7 @@ pub(crate) mod tests {
             key: PublicKey::decode(PUBLIC_KEY)?,
         };
         let client = reqwest::Client::builder().no_proxy().build()?;
-        let result = download_from(&client, &channel, "1.0.0", version, &storage::Progress::default()).await;
+        let result = download_from(&client, &channel, "1.0.0", version, &storage::Progress::default(), None).await;
         task.abort();
         result
     }
@@ -606,5 +690,41 @@ pub(crate) mod tests {
         substituted.write_all(b"RustTorrent updater tesT")?;
         assert!(verify_stored(&mut substituted, "1.0.0", "1.2.3", text, &key).is_err());
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod freshness {
+    use super::*;
+    use std::time::Instant;
+
+    fn artifact() -> Artifact {
+        Artifact { url: "https://example.org/installer".into(), signature: "signed".into() }
+    }
+
+    #[test]
+    fn reuse_a_recent_offer_only_for_the_matching_download() {
+        let offer = |age| Offer {
+            checked: Instant::now() - Duration::from_secs(age),
+            version: "1.3.0".into(),
+            artifact: artifact(),
+        };
+        assert!(offer(0).take("1.3.0").is_some());
+        assert!(offer(0).take("1.2.0").is_none());
+        assert!(offer(30).take("1.3.0").is_none());
+        assert!(offer_changed(&download_error(OfferChanged.into())));
+    }
+
+    #[test]
+    fn a_superseded_withdrawn_changed_or_unconfirmed_release_cannot_launch() {
+        let compare = |fresh| Validation::compare("1.3.0", "signed", fresh);
+        let offered = |version: &str| Ok(Some((version.to_owned(), artifact())));
+        assert_eq!(compare(offered("1.3.0")), Validation::Current);
+        assert_eq!(compare(offered("1.6.0")), Validation::Changed);
+        assert_eq!(compare(Ok(None)), Validation::Changed);
+        assert_eq!(compare(Err(anyhow::anyhow!("offline"))), Validation::Unavailable);
+        let mut replacement = artifact();
+        replacement.signature = "other".into();
+        assert_eq!(compare(Ok(Some(("1.3.0".into(), replacement)))), Validation::Changed);
     }
 }

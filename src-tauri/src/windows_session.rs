@@ -244,8 +244,11 @@ impl Session {
         }
     }
 
+    pub(crate) fn background_idle(&self) -> bool {
+        !self.exiting && self.bridge.is_hidden()
+    }
+
     pub(crate) fn update(&mut self, ctx: &egui::Context, library: &mut LibraryUi) {
-        self.take_action(ctx);
         if let Some(destination) = self.destination.take() {
             library.tray_destination = Some(destination);
             ctx.request_repaint();

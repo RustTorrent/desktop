@@ -1,5 +1,18 @@
 # RustTorrent changelog
 
+## 0.213.0 — 2027-01-02
+
+### Windows updates
+
+- Keep the library open while downloading. Automatic installation waits for 30 continuous seconds of inactivity in the Windows notification area. Restoring the window while waiting stops the countdown. A separate copy cannot silently update the registered installation.
+- Check the latest offer again before handing the installer to Windows. Skip superseded packages, keep verified data when the check is offline and remember interrupted installations across launches. A newer version remains eligible.
+- Show the running version in the library title. Align the Updates heading, switches and notes. Keep the control for expanding or collapsing release notes below the last visible item.
+
+### Optional crash reports
+
+- Review a detected failure on the next launch. Choose **Send report** to share the displayed fields, or **Cancel** to discard the report. Usage statistics do not grant consent.
+- Copy the reference for support. A manual retry uses the same reference to prevent duplicates. Reports expire within 30 days and stay out of backups.
+
 ## 0.212.0 — 2027-01-02
 
 ### Continue downloading after a peer disconnects on Windows x64
