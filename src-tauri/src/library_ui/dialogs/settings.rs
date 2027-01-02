@@ -182,8 +182,9 @@ impl Section {
                 "Carpeta de descargas",
                 "Descargas simultáneas",
                 "Añadir en pausa de forma predeterminada",
-                "Archivos seleccionados al añadir",
                 "Usar la última carpeta de destino",
+                "Archivos seleccionados al añadir",
+                library::AUTO_PAUSE,
             ],
             Self::Connection => &[
                 "Perfil de velocidad",
@@ -269,11 +270,22 @@ fn choice_row_with_hint(
     focus: bool,
     choices: impl FnOnce(&mut Ui),
 ) -> egui::Response {
-    let response = rows::control_row_with_hint(ui, label, hint, 208., |ui, width| {
+    let row = ui.scope(|ui| rows::control_row_with_hint(ui, label, hint, 208., |ui, width| {
         choice_control(ui, label, current, width, choices)
-    });
-    focus_match(&response, focus);
-    response
+    }));
+    focus_control_row(row, focus)
+}
+
+fn focus_control_row(row: egui::InnerResponse<egui::Response>, focus: bool) -> egui::Response {
+    if focus && row.inner.enabled() {
+        row.inner.request_focus();
+    }
+    if row.inner.enabled() && (focus || row.inner.gained_focus()) {
+        // A field can already fit while its title and hint still cross
+        // the viewport edge. Reveal the complete row on a keyboard jump.
+        row.response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+    row.inner
 }
 
 fn choice_control(
@@ -338,6 +350,7 @@ fn results(query: &str) -> Vec<(Section, &'static str)> {
                 "Archivos seleccionados al añadir" => crate::library_ui::view::InitialContent::ALL
                     .map(|choice| choice.label())
                     .join(" "),
+                library::AUTO_PAUSE => library::auto_pause_keywords(),
                 "Carpeta de descargas" => tr("Espacio disponible").to_owned(),
                 "Descargas simultáneas" => tr("Cola de descargas").to_owned(),
                 "Bajada" | "Subida" => tr("Límites de velocidad").to_owned(),
@@ -403,16 +416,7 @@ impl Navigation {
                 // The compact attached header keeps the title beside the section
                 // selector. A floating editor has the title in its native caption.
                 let width = (ui.available_width() * 0.40).clamp(132., 188.);
-                // The default combo height hides the last two sections. Spend
-                // spare vertical space on gaps only after all rows fit. Reserve
-                // the popup's inner margins, its stroke and a pixel at each end.
-                let rows = Section::ALL.len() as f32;
-                let below = ui.ctx().screen_rect().bottom() - ui.max_rect().top() - CONTROL_HEIGHT;
-                let room = below - ui.spacing().menu_margin.sum().y - 4.;
-                let visible = (room / CONTROL_HEIGHT).floor().clamp(1., rows);
-                let gap = ((room - visible * CONTROL_HEIGHT) / (visible - 1.).max(1.))
-                    .floor().clamp(0., ui.spacing().item_spacing.y);
-                ui.spacing_mut().combo_height = visible * CONTROL_HEIGHT + (visible - 1.) * gap;
+                let gap = fit_choice_popup(ui, Section::ALL.len());
                 choice_control(ui, tr("Sección de ajustes"), self.section.label(), width, |ui| {
                     ui.spacing_mut().item_spacing.y = gap;
                     self.section_choices(ui);
@@ -1038,7 +1042,8 @@ pub(super) fn downloads(
 ) -> bool {
     ui.strong(tr("Carpeta de descargas"));
     ui.weak(tr("Se usará para las nuevas transferencias."));
-    let browse = destination::settings_folder_button(ui, folder);
+    let field = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), CONTROL_HEIGHT));
+    let browse = visibility::whole_row(ui, field, |ui| destination::settings_folder_button(ui, folder));
     focus_match(&browse, target == Some("Carpeta de descargas"));
     let free = disk.poll(ui, folder, &desktop.runtime, space::volume_space)
         .map(|(available, total)| tf("{0} libres de {1}", &[&bytes(available), &bytes(total)]));
@@ -1056,8 +1061,10 @@ pub(super) fn downloads(
         if reset.on_hover_text(help).clicked() {
             folder.clone_from(&desktop.downloads);
         }
-    } else if let Some(free) = free {
-        ui.weak(free);
+    } else {
+        // Search can reveal the last control before the drive answers. Keep
+        // this line at the same height on the first, failed and ready frames.
+        volume_status(ui, free.as_deref(), disk.reading());
     }
     ui.add_space(7.);
     ui.separator();
@@ -1065,12 +1072,10 @@ pub(super) fn downloads(
     queue_control(ui, queue_limit, target == Some("Descargas simultáneas"));
     ui.add_space(5.);
     ui.separator();
-    let pause = rows::switch_with_hint(
-        ui,
-        paused,
-        tr("Añadir en pausa de forma predeterminada"),
-        Some(tr("Puedes cambiarlo al añadir cada torrent.")),
-    );
+    let hint = tr("Puedes cambiarlo al añadir cada torrent.");
+    let pause = switch(ui, paused, tr("Añadir en pausa de forma predeterminada"))
+        .on_hover_text(hint);
+    ui.ctx().accesskit_node_builder(pause.id, |node| node.set_description(hint));
     focus_match(
         &pause,
         target == Some("Añadir en pausa de forma predeterminada"),
@@ -1078,16 +1083,29 @@ pub(super) fn downloads(
     browse.clicked()
 }
 
+fn volume_status(ui: &mut Ui, free: Option<&str>, reading: bool) {
+    let status = free.unwrap_or_else(|| if reading {
+        tr("Comprobando el espacio en el destino…")
+    } else {
+        tr("No se pudo comprobar el espacio en la carpeta de descarga.")
+    });
+    let height = ui.text_style_height(&egui::TextStyle::Body).max(ui.spacing().interact_size.y);
+    let line = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), height));
+    visibility::whole_row(ui, line, |ui| {
+        ui.add(egui::Label::new(RichText::new(status).weak()).truncate());
+    });
+}
+
 fn queue_control(ui: &mut Ui, limit: &mut u16, focus: bool) {
     let label = tr("Descargas simultáneas");
     let hint = tr("Las demás esperan en la cola. Usa 0 para descargar sin límite.");
-    let field = rows::control_row_with_hint(ui, label, Some(hint), 104., |ui, width| {
+    let row = ui.scope(|ui| rows::control_row_with_hint(ui, label, Some(hint), 104., |ui, width| {
         crate::field_input::unsigned(ui, vec2(width, CONTROL_HEIGHT), limit, u16::MAX.into(), |n| {
             if n == 0 { tr("Sin límite").to_owned() } else { n.to_string() }
         })
-    });
+    }));
+    let field = focus_control_row(row, focus);
     ui.ctx().accesskit_node_builder(field.id, |node| node.set_label(label));
-    focus_match(&field, focus);
 }
 
 fn rate_value_width(ui: &Ui) -> f32 {
@@ -1425,6 +1443,9 @@ mod tests {
         assert!(results("espacio").contains(&(Section::Downloads, "Carpeta de descargas")));
         assert!(results("cola").contains(&(Section::Downloads, "Descargas simultáneas")));
         assert!(results("videos subtitulos").contains(&(Section::Downloads, "Archivos seleccionados al añadir")));
+        for query in ["pausa automatica", "al completar", "ratio", "ratio 1,50", "compartir ratio"] {
+            assert!(results(query).contains(&(Section::Downloads, library::AUTO_PAUSE)), "{query}");
+        }
         assert_eq!(
             results("debug.log"),
             [(Section::Diagnostics, "Abrir carpeta de registros")]

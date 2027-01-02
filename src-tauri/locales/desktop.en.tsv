@@ -1186,3 +1186,4 @@ El ratio requiere datos recibidos de otros pares.	The ratio needs data received 
 Una pausa por descarga al terminar y alcanzar el ratio.	Pauses each download once when complete and at the chosen ratio.
 Elige cuándo pausar cada transferencia terminada.	Choose when to pause each completed transfer.
 Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.	Applies once per transfer. The ratio is bytes sent divided by bytes received from peers. Resume continues without a target.
+Pausa las nuevas transferencias al terminar y cumplir el objetivo elegido.	Pause new transfers once the download finishes and the chosen target is met.

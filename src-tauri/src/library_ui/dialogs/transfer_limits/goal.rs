@@ -2,15 +2,50 @@ use super::*;
 use crate::library_ui::activity::ratio;
 
 const HELP: &str = "Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.";
-const CHOICES: [u16; 8] = [0, u16::MAX, 50, 100, 150, 200, 300, 500];
+pub(in crate::library_ui) const CHOICES: [u16; 8] = [0, u16::MAX, 50, 100, 150, 200, 300, 500];
 
-fn caption(choice: Option<u16>) -> String {
+pub(in crate::library_ui) fn caption(choice: Option<u16>) -> String {
     match choice {
         None => tr("Sin cambios").to_owned(),
         Some(0) => tr("Desactivada").to_owned(),
         Some(u16::MAX) => tr("Al completar").to_owned(),
         Some(value) => format!("{} {}", tr("Ratio"), ratio(100, u64::from(value))),
     }
+}
+
+/// Reuse the transfer editor's values and explanation for one import. Its
+/// width is independent of both the current target and the file selection.
+pub(in crate::library_ui::dialogs) fn import_choice(ui: &mut Ui, value: &mut u16, enabled: bool) {
+    let label = tr("Pausa automática");
+    let colors = Palette::of(ui);
+    let gap = ui.spacing().item_spacing.x;
+    let measure = |text: String, style: egui::TextStyle| {
+        ui.painter().layout_no_wrap(text, style.resolve(ui.style()), colors.ink).size().x.ceil()
+    };
+    let longest = CHOICES.iter().map(|v| measure(caption(Some(*v)), egui::TextStyle::Button))
+        .fold(0., f32::max);
+    // Include the scrollbar of the open list at the native minimum height.
+    let field = (longest + 20. + ui.spacing().icon_width + gap + 14.).ceil().max(128.);
+    let label_width = measure(label.to_owned(), egui::TextStyle::Body);
+    let show_title = ui.available_width() >= field + label_width + gap + 140.;
+    let width = field + if show_title { label_width + gap } else { 0. };
+    ui.allocate_ui_with_layout(vec2(width, CONTROL_HEIGHT), Layout::left_to_right(Align::Center), |ui| {
+        if !enabled { ui.disable(); }
+        if show_title {
+            ui.label(RichText::new(label).color(colors.secondary)).on_hover_text(tr(HELP));
+        }
+        let gap = fit_choice_popup(ui, CHOICES.len());
+        let response = choice_field(ui, "new-transfer-goal", label, caption(Some(*value)), field, 10., |ui| {
+            ui.spacing_mut().item_spacing.y = gap;
+            for choice in CHOICES {
+                if ui.selectable_value(value, choice, caption(Some(choice))).clicked() {
+                    ui.close();
+                }
+            }
+        });
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(tr(HELP)));
+        response.on_hover_text(format!("{label}\n{}", tr(HELP)));
+    });
 }
 
 impl Editor {
@@ -33,7 +68,9 @@ impl Editor {
                 ui.label(RichText::new(label).text_style(egui::TextStyle::Button))
                     .on_hover_text(tr(HELP));
             });
+            let gap = fit_choice_popup(ui, CHOICES.len() + usize::from(group));
             let response = choice_field(ui, "auto-pause-goal", label, caption(selected), select_width, 10., |ui| {
+                ui.spacing_mut().item_spacing.y = gap;
                 let options = group.then_some(None).into_iter().chain(CHOICES.into_iter().map(Some));
                 for value in options {
                     if ui.selectable_value(&mut selected, value, caption(value)).clicked() {

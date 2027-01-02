@@ -3,7 +3,26 @@ use crate::shell_open::OpenItem;
 
 mod name;
 
-pub(super) fn header(ui: &mut Ui, library: &mut LibraryUi, dialog: &Dialog, caption: &str) {
+pub(super) fn header(ui: &mut Ui, library: &mut LibraryUi, dialog: &mut Dialog, caption: &str) {
+    if !matches!(dialog, Dialog::Import(_)) {
+        return review_header(ui, library, dialog, caption);
+    }
+    // Keep the review queue next to the title. Arrivals cannot move the
+    // selector, and the file table keeps its full height in small windows.
+    let size = vec2(ui.available_width(), CONTROL_HEIGHT);
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Min), |ui| {
+        if let Dialog::Import(import) = dialog {
+            transfer_limits::goal::import_choice(ui, &mut import.auto_pause, !library.busy);
+        }
+        let slot = vec2(ui.available_width().max(1.), CONTROL_HEIGHT);
+        ui.allocate_ui_with_layout(slot, Layout::top_down(Align::Min), |ui| {
+            ui.set_width(slot.x);
+            review_header(ui, library, dialog, caption);
+        });
+    });
+}
+
+fn review_header(ui: &mut Ui, library: &mut LibraryUi, dialog: &Dialog, caption: &str) {
     let count = library.waiting_import_count();
     if count == 0 {
         review_title(ui, dialog, caption);
@@ -14,7 +33,11 @@ pub(super) fn header(ui: &mut Ui, library: &mut LibraryUi, dialog: &Dialog, capt
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Min), |ui| {
         let label = tf("{0} en espera", &[&count]);
         let mut skipped = None;
-        let button = menu_anchor(ui, &label, 9.);
+        let button = if matches!(dialog, Dialog::Import(_)) {
+            inline_menu_anchor(ui, &label, 9.)
+        } else {
+            menu_anchor(ui, &label, 9.)
+        };
         let frame_width = Frame::popup(ui.style()).total_margin().sum().x;
         let width = (button.rect.right() - ui.max_rect().left() - frame_width).clamp(1., 368.);
         egui::Popup::menu(&button).align(egui::emath::RectAlign::BOTTOM_END).show(|ui| {

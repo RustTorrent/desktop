@@ -50,6 +50,9 @@ pub(super) struct Import {
     playback: playback::PlaybackPicker,
     destination: destination::ImportDestination,
     pub(super) paused: bool,
+    // The reviewed value belongs to this draft, even if another import
+    // arrives or the editor moves into a separate native window.
+    auto_pause: u16,
 }
 impl Import {
     // Waiting and playing share a slot. A capacity refresh must not move
@@ -143,6 +146,7 @@ impl Import {
             playback: Default::default(),
             destination: destination::ImportDestination { last: folder, ..Default::default() },
             paused: view.add_paused,
+            auto_pause: view.auto_pause,
         }
     }
 
@@ -1026,6 +1030,7 @@ impl LibraryUi {
                         root: i.destination.root(&self.nav, &d.engine.default_folder()).to_owned(),
                         category: i.destination.category.clone(),
                     };
+                    let auto_pause = i.auto_pause;
                     let indices = i.selected_indices();
                     let priorities = i.selection.priorities.clone();
                     let approval = crate::engine::import_space::ImportApproval {
@@ -1036,7 +1041,10 @@ impl LibraryUi {
                     self.run(ctx, d, async move {
                         let attempt = worker
                             .engine
-                            .import_reviewed((*bytes).clone(), Some(destination.root.clone()), peers, paused, indices, priorities, Some(approval))
+                            .import_with_share_target(
+                                (*bytes).clone(), Some(destination.root.clone()), peers, paused,
+                                indices, priorities, Some(approval), auto_pause,
+                            )
                             .await
                             .map_err(crate::message)?;
                         let torrent = match attempt {

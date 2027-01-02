@@ -1,5 +1,32 @@
-use super::{CONTROL_HEIGHT, Ui, ViewPrefs, choice_row_with_hint, egui, focus_match, setting_option, switch, tr};
+use super::{
+    CONTROL_HEIGHT, Ui, ViewPrefs, choice_control, choice_row_with_hint, egui, fit_choice_popup,
+    focus_control_row, focus_match, rows, setting_option, switch, tr,
+};
+use crate::library_ui::dialogs::transfer_limits::goal::{CHOICES, caption};
 use crate::library_ui::view::InitialContent;
+
+pub(super) const AUTO_PAUSE: &str = "Pausa automática";
+const AUTO_PAUSE_HINT: &str = "Pausa las nuevas transferencias al terminar y cumplir el objetivo elegido.";
+
+pub(super) fn auto_pause_keywords() -> String {
+    let choices = CHOICES.map(|goal| caption(Some(goal))).join(" ");
+    format!("{} {} {choices}", tr("Compartir transferencia"), tr(AUTO_PAUSE_HINT))
+}
+
+fn auto_pause(ui: &mut Ui, goal: &mut u16, focus: bool) -> egui::Response {
+    let current = caption(Some(*goal));
+    let label = tr(AUTO_PAUSE);
+    let row = ui.scope(|ui| rows::control_row_with_hint(ui, label, Some(tr(AUTO_PAUSE_HINT)), 208., |ui, width| {
+        let gap = fit_choice_popup(ui, CHOICES.len());
+        choice_control(ui, label, &current, width, |ui| {
+            ui.spacing_mut().item_spacing.y = gap;
+            for value in CHOICES {
+                setting_option(ui, goal, value, caption(Some(value)));
+            }
+        })
+    }));
+    focus_control_row(row, focus)
+}
 
 pub(in crate::library_ui::dialogs) fn library_page(
     ui: &mut Ui,
@@ -34,7 +61,8 @@ pub(in crate::library_ui::dialogs) fn import_controls(
     view: &mut ViewPrefs,
     target: Option<&str>,
 ) {
-    ui.add_space(8.);
+    let reuse = switch(ui, &mut view.use_last_folder, tr("Usar la última carpeta de destino"));
+    focus_match(&reuse, target == Some("Usar la última carpeta de destino"));
     let reveal_id = ui.make_persistent_id("reveal-file-selection-help");
     let reveal = ui.data_mut(|data| data.remove_temp::<()>(reveal_id)).is_some();
     let previous = view.initial_content;
@@ -68,18 +96,101 @@ pub(in crate::library_ui::dialogs) fn import_controls(
         ui.data_mut(|data| data.insert_temp(reveal_id, ()));
         ui.ctx().request_repaint();
     }
-    ui.add_space(5.);
-    let reuse = switch(
-        ui,
-        &mut view.use_last_folder,
-        tr("Usar la última carpeta de destino"),
-    );
-    focus_match(&reuse, target == Some("Usar la última carpeta de destino"));
+    auto_pause(ui, &mut view.auto_pause, target == Some(AUTO_PAUSE));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_drive_measurement_does_not_hide_a_revealed_pause_target() {
+        use egui::{CentralPanel, Context, Pos2, RawInput, Rect, ScrollArea, ViewportId, vec2};
+        for scale in [1., 1.25, 1.5, 2.] {
+            for width in [350., 560.] {
+                let ctx = Context::default();
+                let mut goal = 0;
+                let mut input = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 320.))),
+                    ..Default::default()
+                };
+                input.viewports.get_mut(&ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                let mut position = None;
+                for (request, value, pending) in [
+                    (true, None, true), (false, None, true),
+                    (false, Some("9 GiB / 20 GiB"), false), (false, None, false),
+                ] {
+                    let frame = ctx.run(input.clone(), |ctx| {
+                        CentralPanel::default().show(ctx, |ui| {
+                            ScrollArea::vertical().max_height(174.).show(ui, |ui| {
+                                ui.set_width(width - 42.);
+                                super::super::volume_status(ui, value, pending);
+                                ui.add_space(185.);
+                                let field = auto_pause(ui, &mut goal, request);
+                                if !request {
+                                    assert!(field.interact_rect.is_positive());
+                                    assert_eq!(field.rect, *position.get_or_insert(field.rect));
+                                }
+                            });
+                        });
+                    });
+                    if !request {
+                        for text in [tr(AUTO_PAUSE), tr(AUTO_PAUSE_HINT)] {
+                            assert!(frame.shapes.iter().any(|shape| matches!(&shape.shape,
+                                egui::Shape::Text(t) if t.galley.text() == text && !t.galley.elided
+                                && shape.clip_rect.contains_rect(t.visual_bounding_rect()))),
+                                "clipped {text} at {width} and {scale}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn auto_pause_keeps_the_control_and_its_help_together_for_every_choice() {
+        use egui::{CentralPanel, Context, Pos2, RawInput, Rect, ViewportId, vec2};
+        for scale in [1., 1.25, 1.5, 2.] {
+            for width in [330., 448., 564.] {
+                let ctx = Context::default();
+                ctx.enable_accesskit();
+                let mut initial = None;
+                for mut goal in CHOICES {
+                    let mut input = RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 320.))),
+                        ..Default::default()
+                    };
+                    input.viewports.get_mut(&ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                    let out = ctx.run(input, |ctx| {
+                        CentralPanel::default().show(ctx, |ui| {
+                            let response = auto_pause(ui, &mut goal, false);
+                            assert!(ui.clip_rect().contains_rect(response.rect));
+                            assert!((response.rect.height() - CONTROL_HEIGHT).abs() * scale <= 1.);
+                            assert_eq!(response.rect, *initial.get_or_insert(response.rect));
+                        });
+                    });
+                    let tree = out.platform_output.accesskit_update.unwrap();
+                    let field = tree.nodes.iter().map(|(_, n)| n)
+                        .find(|n| n.description() == Some(tr(AUTO_PAUSE_HINT))).unwrap();
+                    assert_eq!(field.label(), Some(tr(AUTO_PAUSE)));
+                    assert_eq!(field.value(), Some(caption(Some(goal)).as_str()));
+                    let bounds = field.bounds().unwrap();
+                    let label = |key| tree.nodes.iter().map(|(_, n)| n)
+                        .find(|n| n.role() == egui::accesskit::Role::Label && n.value() == Some(tr(key)))
+                        .unwrap().bounds().unwrap();
+                    let title = label(AUTO_PAUSE);
+                    let help = label(AUTO_PAUSE_HINT);
+                    assert!((title.x0 - help.x0).abs() <= 1. && title.y1 < help.y0);
+                    if width == 330. {
+                        assert!((title.x0 - bounds.x0).abs() <= 1. && help.y1 < bounds.y0);
+                    } else {
+                        assert!(title.x1.max(help.x1) + 8. <= bounds.x0);
+                        assert!(((title.y0 + help.y1) - (bounds.y0 + bounds.y1)).abs() <= 2.);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn native_controls_edit_density_columns_initial_media_and_last_destination() {
@@ -90,7 +201,7 @@ mod tests {
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
-                        egui::vec2(360., 410.),
+                        egui::vec2(360., 560.),
                     )),
                     events,
                     ..Default::default()
@@ -132,6 +243,12 @@ mod tests {
             tree = render(&mut view, vec![]);
         }
         render(&mut view, vec![click(&tree, tr("Solo audio"))]);
+        let tree = render(&mut view, vec![]);
+        render(&mut view, vec![click(&tree, tr(AUTO_PAUSE))]);
+        let tree = render(&mut view, vec![]);
+        render(&mut view, vec![click(&tree, &caption(Some(150)))]);
+        assert_eq!(view.auto_pause, 150);
+        assert!(!view.add_paused);
         assert!(view.compact && !view.peer_columns && view.use_last_folder);
         assert!(view.initial_content == InitialContent::Audio);
     }

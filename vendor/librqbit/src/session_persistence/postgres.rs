@@ -189,8 +189,8 @@ impl SessionPersistenceStore for PostgresSessionStorage {
             .map(|i| i.torrent_bytes.clone())
             .filter(|bytes| !bytes.is_empty())
             .context("missing torrent metainfo")?;
-        let q = "INSERT INTO torrents (id, info_hash, torrent_bytes, trackers, output_folder, only_files, is_paused, file_priorities, ratelimits, paused_for_space)
-        VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        let q = "INSERT INTO torrents (id, info_hash, torrent_bytes, trackers, output_folder, only_files, is_paused, file_priorities, ratelimits, paused_for_space, share_target)
+        VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
           ON CONFLICT(id) DO UPDATE SET torrent_bytes=EXCLUDED.torrent_bytes
           WHERE torrents.info_hash=EXCLUDED.info_hash";
         let result = sqlx::query(q)
@@ -223,6 +223,7 @@ impl SessionPersistenceStore for PostgresSessionStorage {
             .bind(serde_json::to_string(&torrent.file_priorities())?)
             .bind(serde_json::to_string(&torrent.rate_limits())?)
             .bind(torrent.needs_space_review())
+            .bind(i32::from(torrent.share_target()))
             .execute(&self.pool)
             .await
             .context("error executing INSERT INTO torrents")?;

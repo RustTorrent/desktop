@@ -82,9 +82,13 @@ Hover over a library row to see **Transfer totals**. Under **View → Sort by**,
 
 Each transfer counts peer traffic from version 0.206.0 onward, including retries. Verifying files on disk adds nothing. RustTorrent tries to save changes every 30 seconds and on exit. Removing a transfer clears its counters, even if you keep the files.
 
-To pause sharing automatically, right-click a transfer or a selection and choose **Speed limits… → Auto pause**. Select an option and choose **Save**. Each transfer has its own target.
+Choose **Settings → Downloads → Auto pause** and select **Save** to set a rule for new transfers. When you open a torrent or a magnet, the **Auto pause** selector in **Add torrent** shows the proposed rule. Changing it there affects only that transfer. The next import starts with your saved preference. Opening a duplicate keeps its existing rule.
 
-- **Off** is the default. **On completion** pauses each transfer once its selected files finish downloading.
+**Add paused** controls when a download starts. **Auto pause** controls when it stops sharing. You can use both. For example, add a torrent paused, choose **On completion** and resume it later. Once its selected files are complete, the transfer pauses and you can still play those files.
+
+To change an existing transfer or a group, right-click the selection, choose **Speed limits… → Auto pause** and select **Save**.
+
+- New profiles start with **Off**. **On completion** pauses each transfer once its selected files finish downloading.
 - **Ratio** offers 0.50, 1.00, 1.50, 2.00, 3.00 and 5.00. If you received 2 GiB from peers, **Ratio 1.50** pauses the completed transfer after you send 3 GiB. RustTorrent checks exact byte counts about once a second. Uploads can continue between checks. A ratio target needs a positive received count.
 - For a group, **Keep current** preserves each transfer’s target. Leave a speed field blank to keep each exact rate. **Clear limits** resets both rates to the active profile and turns off automatic pausing.
 

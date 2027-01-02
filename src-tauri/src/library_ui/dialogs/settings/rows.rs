@@ -263,32 +263,37 @@ pub(super) fn control_row_with_hint(
     };
     let vertical_inset = if hint.is_some() { ROW_VERTICAL_INSET } else { 4. };
     let (outer, _) = ui.allocate_exact_size(vec2(outer_width, height + 2. * vertical_inset), Sense::hover());
-    let row = outer.shrink2(vec2(inset, vertical_inset));
-    let (label_top, control_top) = if stacked {
-        (row.top(), row.bottom() - control_height)
-    } else {
-        (row.center().y - text_height * 0.5, row.center().y - control_height * 0.5)
-    };
-    let label_rect = Rect::from_min_size(pos2(row.left(), label_top), vec2(label_width, text_height));
-    let mut label_ui = ui.new_child(egui::UiBuilder::new().max_rect(label_rect).layout(Layout::top_down(Align::Min)));
-    label_ui.spacing_mut().item_spacing.y = CAPTION_GAP;
-    label_ui.spacing_mut().interact_size.y = 0.;
-    label_ui.add(egui::Label::new(text.title));
-    if let Some(detail) = text.detail {
-        label_ui.add(egui::Label::new(detail));
-    }
-    let control_rect = Rect::from_min_size(
-        pos2(row.right() - control_width, control_top), vec2(control_width, control_height),
-    );
-    let mut control_ui = ui.new_child(
-        egui::UiBuilder::new().max_rect(control_rect).layout(Layout::left_to_right(Align::Center)),
-    );
-    control_ui.spacing_mut().interact_size.y = CONTROL_HEIGHT;
-    let response = render(&mut control_ui, control_width);
-    if let Some(hint) = hint {
-        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(hint));
-    }
-    response
+    let surface = visibility::padded_surface(outer, ui.clip_rect(), vertical_inset);
+    let row = Rect::from_center_size(surface.center(), vec2(width, height));
+    // Keep the control and its complete description together at a scroll edge.
+    // A clipped row still owns the same keyboard target and layout slot.
+    visibility::whole_row(ui, surface, |ui| {
+        let (label_top, control_top) = if stacked {
+            (row.top(), row.bottom() - control_height)
+        } else {
+            (row.center().y - text_height * 0.5, row.center().y - control_height * 0.5)
+        };
+        let label_rect = Rect::from_min_size(pos2(row.left(), label_top), vec2(label_width, text_height));
+        let mut label_ui = ui.new_child(egui::UiBuilder::new().max_rect(label_rect).layout(Layout::top_down(Align::Min)));
+        label_ui.spacing_mut().item_spacing.y = CAPTION_GAP;
+        label_ui.spacing_mut().interact_size.y = 0.;
+        label_ui.add(egui::Label::new(text.title));
+        if let Some(detail) = text.detail {
+            label_ui.add(egui::Label::new(detail));
+        }
+        let control_rect = Rect::from_min_size(
+            pos2(row.right() - control_width, control_top), vec2(control_width, control_height),
+        );
+        let mut control_ui = ui.new_child(
+            egui::UiBuilder::new().max_rect(control_rect).layout(Layout::left_to_right(Align::Center)),
+        );
+        control_ui.spacing_mut().interact_size.y = CONTROL_HEIGHT;
+        let response = render(&mut control_ui, control_width);
+        if let Some(hint) = hint {
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(hint));
+        }
+        response
+    })
 }
 
 #[cfg(test)]

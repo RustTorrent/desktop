@@ -107,7 +107,7 @@ impl fmt::Display for Setting {
                 });
                 write!(
                     f,
-                    "{} {} · {} · {} {} · {} {} · {} · {} {}",
+                    "{} {} · {} · {} {} · {} {} · {} {} · {} · {} {}",
                     tr("Tema"),
                     theme,
                     tr(if view.compact { "Compacta" } else { "Cómoda" }),
@@ -115,9 +115,11 @@ impl fmt::Display for Setting {
                     view.peer_columns,
                     tr("Añadir en pausa"),
                     view.add_paused,
-                    view.initial_content.label(),
                     tr("Usar la última carpeta de destino"),
-                    view.use_last_folder
+                    view.use_last_folder,
+                    view.initial_content.label(),
+                    tr(super::library::AUTO_PAUSE),
+                    crate::library_ui::dialogs::transfer_limits::goal::caption(Some(view.auto_pause)),
                 )
             }
             Self::Updates(prefs) => write!(
@@ -248,6 +250,7 @@ mod tests {
         draft.queue_limit = 2;
         draft.view.theme = ThemeChoice::Dark;
         draft.view.add_paused = true;
+        draft.view.auto_pause = u16::MAX;
         draft.updates.check = !draft.updates.check;
         draft.usage = crate::usage::origin().is_some();
         let error = apply(&desktop, &saved, &draft, view).await.unwrap_err();
@@ -272,6 +275,7 @@ mod tests {
         assert!(desktop.network.allow_incoming()?);
         let restored = ViewPrefs::load(path);
         assert_eq!(restored.order, view.order);
+        assert_eq!(restored.auto_pause, u16::MAX);
         assert!(restored.compact && !restored.peer_columns && restored.add_paused);
         assert_eq!(restored.theme, ThemeChoice::Dark);
         let updates: UpdatePrefs = serde_json::from_slice(&fs::read(updates_path)?)?;
@@ -292,6 +296,7 @@ mod tests {
         draft.view.use_last_folder = true;
         draft.view.peer_columns = true;
         current.compact = false;
+        current.auto_pause = 150;
         current.order = current.order.click(crate::library_ui::Sort::Remaining);
         current.save(dir.path())?;
         apply(&desktop, &saved, &draft, current)
@@ -299,6 +304,7 @@ mod tests {
             .map_err(anyhow::Error::msg)?;
         let persisted = ViewPrefs::load(dir.path());
         assert_eq!(persisted.order, current.order);
+        assert_eq!(persisted.auto_pause, 150);
         assert!(!persisted.compact && persisted.peer_columns && persisted.use_last_folder);
         assert!(persisted.initial_content == InitialContent::Video);
         desktop.engine.stop().await;

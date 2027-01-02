@@ -1186,3 +1186,4 @@ El ratio requiere datos recibidos de otros pares.	Le ratio exige des données re
 Una pausa por descarga al terminar y alcanzar el ratio.	Une pause par transfert terminé quand le ratio est atteint.
 Elige cuándo pausar cada transferencia terminada.	Choisissez quand suspendre chaque transfert terminé.
 Se aplica una vez por transferencia. El ratio es el total enviado dividido entre lo recibido de los pares. Al reanudar, se sigue compartiendo sin objetivo.	Une seule pause par transfert. Le ratio divise le volume envoyé par le volume reçu des pairs. La reprise se fait sans objectif.
+Pausa las nuevas transferencias al terminar y cumplir el objetivo elegido.	Met en pause les nouveaux transferts une fois le téléchargement terminé et l’objectif atteint.

@@ -45,6 +45,7 @@ async fn torrent_and_loopback_magnet_use_saved_content_and_folder_and_allow_a_di
             initial_content: InitialContent::VideoSubtitles,
             use_last_folder: true,
             add_paused: true,
+            auto_pause: 150,
             ..Default::default()
         };
         preferred.save(state)?;
@@ -77,6 +78,7 @@ async fn torrent_and_loopback_magnet_use_saved_content_and_folder_and_allow_a_di
         let file = file.in_category(library.import_category());
         assert_eq!(file.destination.root(&library.nav, &default), films);
         assert!(file.paused);
+        assert_eq!(file.auto_pause, 150);
         let titles: Vec<_> = file
             .selection
             .wanted_media()
@@ -98,6 +100,11 @@ async fn torrent_and_loopback_magnet_use_saved_content_and_folder_and_allow_a_di
             .map_err(anyhow::Error::msg)?;
         let mut discovered = discovered.in_category(library.import_category());
         assert_eq!(discovered.selected_indices(), file.selected_indices());
+        assert_eq!(discovered.auto_pause, 150);
+        // An override belongs to this magnet only, even after changing
+        // the download folder, category and selected files.
+        discovered.auto_pause = u16::MAX;
+        assert_eq!(ViewPrefs::load(state).auto_pause, 150);
         assert_eq!(discovered.destination.root(&library.nav, &default), films);
         let custom = state.join("elegida");
         fs::create_dir(&custom)?;
@@ -108,15 +115,11 @@ async fn torrent_and_loopback_magnet_use_saved_content_and_folder_and_allow_a_di
         assert_eq!(discovered.destination.root(&library.nav, &default), custom);
         discovered.destination.chosen = None;
         let root = discovered.destination.root(&library.nav, &default).to_owned();
-        let torrent = engine
-            .import_prepared(
-                (*discovered.bytes).clone(),
-                Some(root.clone()),
-                discovered.peers.clone(),
-                discovered.paused,
-                discovered.selected_indices(),
-            )
-            .await?;
+        let crate::engine::ImportAttempt::Added(torrent) = engine.import_with_share_target(
+            (*discovered.bytes).clone(), Some(root.clone()), discovered.peers.clone(),
+            discovered.paused, discovered.selected_indices(), Default::default(),
+            None, discovered.auto_pause,
+        ).await? else { anyhow::bail!("unexpected disk review"); };
         let id = torrent.id;
         assert!(torrent.created);
         let ctx = Context::default();
@@ -167,6 +170,8 @@ async fn torrent_and_loopback_magnet_use_saved_content_and_folder_and_allow_a_di
             Some(dunce::canonicalize(&films)?.as_path())
         );
         assert!(handle.is_paused());
+        assert_eq!(handle.share_target(), u16::MAX);
+        assert_eq!(ViewPrefs::load(state).auto_pause, 150);
         let wanted = engine
             .files(id)?
             .into_iter()
@@ -204,5 +209,65 @@ fn unavailable_last_destination_and_absent_media_fall_back_to_the_standard_impor
         Import::prepare(bytes, vec![], ViewPrefs::default(), state).map_err(anyhow::Error::msg)?;
     assert!(normal.destination.last.is_none());
     assert!(!normal.paused);
+    Ok(())
+}
+
+#[test]
+fn review_selector_stays_put_through_each_choice_and_new_arrivals() -> anyhow::Result<()> {
+    use super::transfer_limits::goal::{CHOICES, caption};
+    let state = tempfile::tempdir()?;
+    let bytes = b"d4:infod6:lengthi5e4:name8:nota.txt12:piece lengthi16384e6:pieces20:01234567890123456789ee".to_vec();
+    let mut app = LibraryUi::new();
+    let mut dialog = Dialog::Import(Import::prepare(bytes, vec![], Default::default(), state.path())
+        .map_err(anyhow::Error::msg)?);
+    let heading = tr("Añadir torrent");
+    for scale in [1., 1.25, 1.5, 2.] {
+        // Only the space available inside the title row, after Dock and Close.
+        for width in [418., 544., 590., 664.] {
+            let ctx = Context::default();
+            ctx.enable_accesskit();
+            let mut input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 380.))),
+                ..Default::default()
+            };
+            input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+            let mut old = None;
+            for (index, goal) in CHOICES.into_iter().enumerate() {
+                if let Dialog::Import(import) = &mut dialog { import.auto_pause = goal; }
+                app.queue.clear();
+                if index % 2 == 1 {
+                    app.queue_items([crate::shell_open::OpenItem::File("next.torrent".into())]);
+                }
+                let frame = ctx.run(input.clone(), |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        waiting::header(ui, &mut app, &mut dialog, heading);
+                    });
+                });
+                let label = tr("Pausa automática");
+                let value = caption(Some(goal));
+                let tree = frame.platform_output.accesskit_update.unwrap();
+                let choice = tree.nodes.iter().map(|(_, n)| n)
+                    .find(|n| n.label() == Some(label) && n.value() == Some(value.as_str())).unwrap();
+                let field = choice.bounds().unwrap();
+                assert!(field.x1 <= f64::from(width * scale) && field.y1 <= f64::from(48. * scale));
+                assert_eq!(*old.get_or_insert(field), field);
+                let baseline = |s: &str| {
+                    let text = frame.shapes.iter().find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(t) if t.galley.text() == s => Some(t),
+                        _ => None,
+                    }).unwrap_or_else(|| panic!("missing visible text {s} at {width} and {scale}"));
+                    assert!(!text.galley.elided, "truncated {s}");
+                    let row = &text.galley.rows[0];
+                    ((text.pos.y + row.pos.y + row.glyphs[0].pos.y) * scale).round()
+                };
+                assert!((baseline(label) - baseline(&value)).abs() <= 1.);
+                if index % 2 == 1 {
+                    let waiting = tf("{0} en espera", &[&1]);
+                    assert!((baseline(&waiting) - baseline(&value)).abs() <= 1.,
+                        "queue and pause rule at {width} and {scale}");
+                }
+            }
+        }
+    }
     Ok(())
 }

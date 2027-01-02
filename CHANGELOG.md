@@ -1,5 +1,14 @@
 # RustTorrent changelog
 
+## 0.207.0 — 2027-01-02
+
+### Automatic pause for new transfers on Windows x64
+
+- Choose a [default sharing target](README.md#share-ratio-and-automatic-pause) in **Settings → Downloads → Auto pause**. Search Settings for `ratio` to go straight to the selector.
+- Review the target in **Add torrent** after opening a torrent file or a magnet link. Change it for this transfer and keep your default for the next one.
+- Combine **Add paused** with a sharing target. The target is saved with the new transfer, even when it must wait for disk space or an available slot.
+- Existing transfers keep their individual targets when you change the default, reopen a duplicate or recover missing metadata.
+
 ## 0.206.0 — 2027-01-02
 
 ### Share ratio and automatic pause on Windows x64

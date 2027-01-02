@@ -22,7 +22,7 @@ use crate::{
     dht_utils::{ReadMetainfoResult, read_metainfo_from_peer_receiver},
     file_info::{FilePriority, FilePriorityOverrides},
     ip_ranges::IpRanges,
-    limits::{Limits, LimitsConfig},
+    limits::{InitialShareTarget, Limits, LimitsConfig},
     listen::{Accept, ListenerOptions},
     merge_streams::merge_streams,
     peer_connection::PeerConnectionOptions,
@@ -315,6 +315,10 @@ pub struct AddTorrentOptions {
 
     #[serde(default)]
     pub ratelimits: LimitsConfig,
+
+    /// Applied only when adding a previously unknown library entry.
+    #[serde(skip)]
+    pub initial_share_target: InitialShareTarget,
 
     /// Initial peers to start of with.
     pub initial_peers: Option<Vec<SocketAddr>>,
@@ -1334,10 +1338,10 @@ impl Session {
         mut opts: AddTorrentOptions,
         registration: Registration,
     ) -> anyhow::Result<AddTorrentResponse> {
-        let (saved, seed_token) = match registration {
-            Registration::Transfer => (None, None),
-            Registration::Restore(record) => (Some(record), None),
-            Registration::TemporarySeed(token) => (None, Some(token)),
+        let (saved, seed_token, share_target) = match registration {
+            Registration::Transfer => (None, None, opts.initial_share_target.0),
+            Registration::Restore(record) => (Some(record), None, record.share_target),
+            Registration::TemporarySeed(token) => (None, Some(token), 0),
         };
         let temporary = seed_token.is_some();
         let InternalAddResult {
@@ -1484,7 +1488,7 @@ impl Session {
                 span,
                 info_hash,
                 payload: PayloadTotals::new(saved.map(|s| s.payload).unwrap_or_default()),
-                share_target: saved.map(|s| s.share_target).unwrap_or_default().into(),
+                share_target: share_target.into(),
                 ratelimits: Limits::new(opts.ratelimits),
                 trackers: tracker_updates,
                 tracker_observations,

@@ -1322,10 +1322,19 @@ impl Engine {
         }
     }
 
+    #[cfg(test)]
     pub(crate) async fn import_reviewed(
         &self, bytes: Vec<u8>, destination: Option<PathBuf>, peers: Vec<SocketAddr>,
         paused: bool, only_files: Option<Vec<usize>>, priorities: BTreeMap<usize, FilePriority>,
         approval: Option<import_space::ImportApproval>,
+    ) -> Result<ImportAttempt> {
+        self.import_with_share_target(bytes, destination, peers, paused, only_files, priorities, approval, 0).await
+    }
+
+    pub(crate) async fn import_with_share_target(
+        &self, bytes: Vec<u8>, destination: Option<PathBuf>, peers: Vec<SocketAddr>,
+        paused: bool, only_files: Option<Vec<usize>>, priorities: BTreeMap<usize, FilePriority>,
+        approval: Option<import_space::ImportApproval>, share_target: u16,
     ) -> Result<ImportAttempt> {
         ensure!(
             bytes.len() <= MAX_TORRENT_BYTES,
@@ -1356,6 +1365,10 @@ impl Engine {
         if let Some(id) = self.missing_metainfo_id(hash) {
             return Ok(ImportAttempt::Added(self.repair_metainfo_locked(id, hash, bytes).await?));
         }
+        // Validate before touching the destination or queue. The first session
+        // write must include the rule, even if all files are already on disk.
+        let initial_share_target = librqbit::limits::InitialShareTarget::new(share_target)
+            .context("No se pudieron guardar los límites")?;
         // Finish cleanup if the previous session closed just after detaching this hash.
         crate::removal::finish_pending(&self.state_dir, &hash.as_string(), true)
             .context("Quedan archivos pendientes de una retirada anterior. Cierra los archivos o conecta la unidad e inténtalo de nuevo.")?;
@@ -1387,6 +1400,7 @@ impl Engine {
             overwrite: true,
             paused: paused || self.queue.policy().is_some(),
             paused_for_space,
+            initial_share_target,
             only_files,
             file_priorities: priorities,
             initial_peers: Some(peers),

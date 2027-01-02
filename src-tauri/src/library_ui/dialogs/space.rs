@@ -122,6 +122,10 @@ impl<T: Send + Copy + 'static> SpaceProbe<T> {
         self.sample
     }
 
+    pub(super) fn reading(&self) -> bool {
+        self.reply.is_some()
+    }
+
     fn checking(&self, ctx: &Context) -> bool {
         if !self.answered
             && let Some(left) = self

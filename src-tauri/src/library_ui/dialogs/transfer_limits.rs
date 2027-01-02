@@ -5,7 +5,7 @@ use crate::library_ui::bandwidth::{byte_limit_label, effective_limit_label, limi
 use librqbit::limits::LimitsConfig;
 
 mod group;
-mod goal;
+pub(in crate::library_ui) mod goal;
 
 const RATE_DIGITS: usize = MAX_RATE_KIB.ilog10() as usize + 1;
 

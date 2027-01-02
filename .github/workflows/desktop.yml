@@ -56,6 +56,11 @@ jobs:
           engine::payload_tests::
           engine::queue::share_targets::
           engine::share_target_tests::
+          library_ui::view::tests::
+          library_ui::dialogs::import_defaults_tests::
+          library_ui::dialogs::settings::library::
+          library_ui::dialogs::settings::save::
+          library_ui::dialogs::settings::rows::
           engine::transfer_limits::
           library_ui::appearance::fields::tests::
           library_ui::dialogs::transfer_limits::

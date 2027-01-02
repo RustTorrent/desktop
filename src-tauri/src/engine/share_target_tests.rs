@@ -1,4 +1,4 @@
-use super::{Engine, TransferLimitEdit, tests::offline_options};
+use super::{Engine, ImportAttempt, ImportResult, TransferLimitEdit, import_space::ImportApproval, tests::offline_options};
 use anyhow::{Context, Result};
 use librqbit::{CreateTorrentOptions, ListenerOptions, ManagedTorrent, SessionOptions, limits::LimitsConfig};
 use std::{fs, net::SocketAddr, num::NonZeroU32, path::Path, sync::Arc, time::Duration};
@@ -22,9 +22,7 @@ async fn open(root: &Path, listen: bool) -> Result<Engine> {
     ).await
 }
 
-async fn add(
-    engine: &Engine, name: &str, local_pieces: usize, paused: bool, peer: Option<&Engine>,
-) -> Result<Arc<ManagedTorrent>> {
+async fn source_bytes(engine: &Engine, name: &str, local_pieces: usize) -> Result<Vec<u8>> {
     let source = engine.default_folder().join(name);
     let data = [vec![14; PIECE], vec![75; PIECE]].concat();
     fs::write(&source, &data)?;
@@ -38,18 +36,41 @@ async fn add(
         fs::create_dir_all(&folder)?;
         fs::write(folder.join(name), &data[..local_pieces * PIECE])?;
     }
+    Ok(meta.as_bytes()?.to_vec())
+}
+
+async fn add(
+    engine: &Engine, name: &str, local_pieces: usize, paused: bool, peer: Option<&Engine>,
+) -> Result<Arc<ManagedTorrent>> {
+    let bytes = source_bytes(engine, name, local_pieces).await?;
     let peers: Vec<SocketAddr> = peer.into_iter().map(|peer| {
         let addr = peer.session.listen_addr().unwrap();
         assert!(addr.ip().is_loopback());
         addr
     }).collect();
-    let id = engine.add_prepared(meta.as_bytes()?.to_vec(), None, peers, paused, None).await?;
+    let id = engine.add_prepared(bytes, None, peers, paused, None).await?;
     let handle = engine.handle(id)?;
     timeout(WAIT, handle.wait_until_initialized()).await??;
     if !paused && (local_pieces == 2 || peer.is_some()) {
         timeout(WAIT, handle.wait_until_completed()).await??;
     }
     Ok(handle)
+}
+
+async fn import(
+    engine: &Engine, bytes: &[u8], paused: bool, target: u16, peers: Vec<SocketAddr>,
+) -> Result<ImportResult> {
+    let preview = crate::imports::preview(bytes).map_err(anyhow::Error::msg)?;
+    let approval = ImportApproval {
+        demand: Arc::new(preview.layout.demand(&[0].into())),
+        layout: Arc::new(preview.layout),
+        allow_reuse: true,
+        paused_for_space: false,
+    };
+    let ImportAttempt::Added(result) = engine.import_with_share_target(
+        bytes.to_vec(), None, peers, paused, None, Default::default(), Some(approval), target,
+    ).await? else { anyhow::bail!("unexpected destination review") };
+    Ok(result)
 }
 
 fn edit(engine: &Engine, handle: &ManagedTorrent) -> Result<TransferLimitEdit> {
@@ -66,6 +87,143 @@ async fn wait_for_pause(handle: &ManagedTorrent) -> Result<()> {
             sleep(Duration::from_millis(25)).await;
         }
     }).await.with_context(|| format!("transfer {} did not consume its share target", handle.id()))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_imported_ratio_survives_duplicate_import_restart_and_metainfo_repair() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let engine = open(root, false).await?;
+    let bytes = source_bytes(&engine, "archive.bin", 2).await?;
+    let hash = crate::imports::preview(&bytes).unwrap().hash;
+    let cache = root.join("session").join(format!("{hash}.torrent"));
+    let index = root.join("session/session.json");
+    let before = fs::read(&index).ok();
+    assert!(import(&engine, &bytes, false, 10_001, vec![]).await.is_err());
+    assert_eq!(fs::read(&index).ok(), before);
+    assert!(engine.list().is_empty() && !cache.exists());
+
+    // A failed first write must leave neither a running entry nor a rule
+    // that the next import of this hash could inherit.
+    let blocked = index.with_extension("json.tmp");
+    fs::create_dir(&blocked)?;
+    assert!(import(&engine, &bytes, false, u16::MAX, vec![]).await.is_err());
+    fs::remove_dir(&blocked)?;
+    assert_eq!(fs::read(&index).ok(), before);
+    assert!(engine.list().is_empty() && !cache.exists());
+    let added = import(&engine, &bytes, true, 150, vec![]).await?;
+    assert!(added.created);
+    let id = added.id;
+    let saved = fs::read(&index)?;
+    let state: serde_json::Value = serde_json::from_slice(&saved)?;
+    let row = &state["torrents"][id.to_string()];
+    assert_eq!(row["share_target"], 150);
+    assert_eq!(row["is_paused"], true);
+    let handle = engine.handle(id)?;
+    timeout(WAIT, handle.wait_until_initialized()).await??;
+    let duplicate = import(&engine, &bytes, false, 0, vec![]).await?;
+    assert!(!duplicate.created && duplicate.id == id);
+    assert!(handle.is_paused() && handle.share_target() == 150);
+    assert_eq!(fs::read(&index)?, saved);
+    engine.stop().await;
+    drop((engine, handle));
+
+    fs::remove_file(&cache)?;
+    let engine = open(root, false).await?;
+    let repaired = import(&engine, &bytes, false, u16::MAX, vec![]).await?;
+    assert!(!repaired.created && repaired.id == id);
+    let handle = engine.handle(id)?;
+    timeout(WAIT, handle.wait_until_initialized()).await??;
+    assert!(handle.is_paused() && handle.share_target() == 150);
+    assert_eq!(fs::read(&cache)?, bytes);
+    engine.stop().await;
+    drop((engine, handle));
+
+    let engine = open(root, false).await?;
+    let handle = engine.handle(id)?;
+    timeout(WAIT, handle.wait_until_initialized()).await??;
+    assert!(handle.is_paused() && handle.share_target() == 150);
+    assert_eq!(handle.payload_totals(), (0, 0));
+    engine.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_new_transfer_can_pause_on_first_completion_without_a_followup_limits_edit() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let seed = open(&tmp.path().join("seed"), true).await?;
+    let _source = add(&seed, "first.bin", 2, false, None).await?;
+    let addr = seed.session.listen_addr().unwrap();
+    assert!(addr.ip().is_loopback());
+    let root = tmp.path().join("reader");
+    let engine = open(&root, false).await?;
+    let bytes = source_bytes(&engine, "first.bin", 1).await?;
+    let result = import(&engine, &bytes, false, u16::MAX, vec![addr]).await?;
+    let handle = engine.handle(result.id)?;
+    wait_for_pause(&handle).await?;
+    assert_eq!(handle.payload_totals(), (PIECE as u64, 0));
+    assert_eq!(fs::read(handle.output_folder().join("first.bin"))?, fs::read(seed.default_folder().join("first.bin"))?);
+    let index: serde_json::Value = serde_json::from_slice(&fs::read(root.join("session/session.json"))?)?;
+    let row = &index["torrents"][result.id.to_string()];
+    assert_eq!(row["is_paused"], true);
+    assert_eq!(row["payload_received"], PIECE as u64);
+    assert!(row.get("share_target").is_none());
+    tokio::join!(engine.stop(), seed.stop());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn imported_completion_pause_keeps_the_active_media_range_and_later_seeks_readable() -> Result<()> {
+    use crate::stream::{PieceWait, TransferState};
+    use tokio::{net::TcpListener, sync::mpsc};
+
+    timeout(Duration::from_secs(40), async {
+        let tmp = tempfile::tempdir()?;
+        let seed = open(&tmp.path().join("seed"), true).await?;
+        let _source = add(&seed, "clip.wav", 2, false, None).await?;
+        let addr = seed.session.listen_addr().unwrap();
+        assert!(addr.ip().is_loopback());
+        let original = fs::read(seed.default_folder().join("clip.wav"))?;
+        let engine = open(&tmp.path().join("reader"), false).await?;
+        let bytes = source_bytes(&engine, "clip.wav", 1).await?;
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let added = import(&engine, &bytes, false, u16::MAX, vec![listener.local_addr()?]).await?;
+        let handle = engine.handle(added.id)?;
+        handle.wait_until_initialized().await?;
+        let (url, activity) = engine.observed_media_url(added.id, 0, &handle.info_hash().as_string()).await?;
+        let http = reqwest::Client::builder().no_proxy().build()?;
+        let mut playing = http.get(&url).header("Range", "bytes=0-").send().await?;
+        assert_eq!(playing.status().as_u16(), 206);
+        let mut received = Vec::new();
+        while received.len() < PIECE {
+            received.extend(playing.chunk().await?.context("missing verified prefix")?);
+        }
+        assert_eq!(received, original[..PIECE]);
+
+        // Hold the handshake until the player is waiting on the last piece.
+        let waiting = PieceWait { offset: PIECE as u64, state: TransferState::Downloading };
+        while activity.waiting() != Some(waiting) {
+            sleep(Duration::from_millis(10)).await;
+        }
+        let (tx, mut requests) = mpsc::unbounded_channel();
+        let proxy = tokio::spawn(super::playback_tests::observe_peer(listener, addr, tx));
+        assert_eq!(requests.recv().await, Some(1));
+        wait_for_pause(&handle).await?;
+        received.extend(playing.bytes().await?);
+        assert_eq!(received, original);
+
+        // Reuse the same player grant and seek across the piece boundary.
+        let range = format!("bytes={}-{}", PIECE - 13, PIECE + 18);
+        let seek = http.get(&url).header("Range", range).send().await?;
+        assert_eq!(seek.status().as_u16(), 206);
+        assert_eq!(&seek.bytes().await?[..], &original[PIECE - 13..PIECE + 19]);
+        assert_eq!(activity.state(), Some(TransferState::Paused));
+        assert!(activity.waiting().is_none() && handle.is_paused());
+        assert_eq!(handle.payload_totals(), (PIECE as u64, 0));
+        proxy.abort();
+        tokio::join!(engine.stop(), seed.stop());
+        Ok(())
+    }).await?
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

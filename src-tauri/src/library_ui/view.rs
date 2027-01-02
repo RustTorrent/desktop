@@ -1,4 +1,5 @@
 use super::{appearance::ThemeChoice, transfer_order::TransferOrder};
+use super::dialogs::transfer_limits::goal::CHOICES;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -45,6 +46,8 @@ pub(super) struct ViewPrefs {
     pub(super) order: TransferOrder,
     pub(super) theme: ThemeChoice,
     pub(super) add_paused: bool,
+    #[serde(deserialize_with = "read_auto_pause", skip_serializing_if = "auto_pause_off")]
+    pub(super) auto_pause: u16,
     pub(super) initial_content: InitialContent,
     pub(super) use_last_folder: bool,
     pub(super) close_to_tray: bool,
@@ -59,6 +62,18 @@ fn read_order<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TransferOrder, D
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+// Recovery checks canonical bytes. Keep snapshots written before this
+// preference existed identical when the default is off.
+fn auto_pause_off(goal: &u16) -> bool {
+    *goal == 0
+}
+
+fn read_auto_pause<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value::<u16>(value).ok()
+        .filter(|goal| CHOICES.contains(goal)).unwrap_or_default())
+}
+
 impl Default for ViewPrefs {
     fn default() -> Self {
         Self {
@@ -67,6 +82,7 @@ impl Default for ViewPrefs {
             order: TransferOrder::default(),
             theme: ThemeChoice::System,
             add_paused: false,
+            auto_pause: 0,
             initial_content: InitialContent::All,
             use_last_folder: false,
             close_to_tray: false,
@@ -98,6 +114,7 @@ impl ViewPrefs {
             peer_columns: choose(saved.peer_columns, draft.peer_columns, self.peer_columns),
             theme: choose(saved.theme, draft.theme, self.theme),
             add_paused: choose(saved.add_paused, draft.add_paused, self.add_paused),
+            auto_pause: choose(saved.auto_pause, draft.auto_pause, self.auto_pause),
             initial_content: choose(
                 saved.initial_content,
                 draft.initial_content,
@@ -133,6 +150,46 @@ impl ViewPrefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_supported_auto_pause_choices_survive_restore_and_off_keeps_old_snapshots()
+    -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        for goal in CHOICES {
+            let profile = ViewPrefs { auto_pause: goal, add_paused: true, ..Default::default() };
+            profile.save(dir.path())?;
+            let raw = std::fs::read(dir.path().join(FILE))?;
+            let saved: serde_json::Value = serde_json::from_slice(&raw)?;
+            assert_eq!(saved.get("auto_pause").is_none(), goal == 0);
+            let restored = ViewPrefs::load(dir.path());
+            assert!(restored == profile);
+        }
+        for value in ["65536", "-1", "125", "1.5", "null", "true", r#""100""#, "{}"] {
+            let text = format!(r#"{{"auto_pause":{value},"add_paused":true,"desktop_notifications":false}}"#);
+            let restored: ViewPrefs = serde_json::from_str(&text)?;
+            assert_eq!(restored.auto_pause, 0);
+            assert!(restored.add_paused && !restored.desktop_notifications);
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn library_snapshot_recovers_the_goal_without_enabling_notifications() -> anyhow::Result<()> {
+        use crate::library_ui::preference_backup;
+        for goal in [0, u16::MAX, 150] {
+            let dir = tempfile::tempdir()?;
+            let before = ViewPrefs { auto_pause: goal, add_paused: true, ..Default::default() };
+            before.save(dir.path())?;
+            preference_backup::capture(dir.path());
+            std::fs::write(dir.path().join(FILE), b"broken")?;
+            preference_backup::recover(dir.path());
+            let restored = ViewPrefs::load(dir.path());
+            assert!(restored.add_paused && !restored.desktop_notifications);
+            assert_eq!(restored.auto_pause, goal);
+        }
+        Ok(())
+    }
 
     #[test]
     fn import_presets_round_trip_without_changing_existing_profiles() -> anyhow::Result<()> {

@@ -13,6 +13,21 @@ pub(in crate::library_ui) fn align_choice_contents(ui: &mut Ui, inset: f32, text
     spacing.button_padding = vec2(inset, ((CONTROL_HEIGHT - line_height) * 0.5).max(0.));
 }
 
+/// Fit whole choices on the roomier side of a one-control-high row. Tighten
+/// row gaps before scrolling and leave room for the popup frame at each edge.
+pub(in crate::library_ui) fn fit_choice_popup(ui: &mut Ui, count: usize) -> f32 {
+    let screen = ui.ctx().screen_rect();
+    let top = ui.max_rect().top();
+    let above = top - screen.top();
+    let below = screen.bottom() - top - CONTROL_HEIGHT;
+    let room = above.max(below) - ui.spacing().menu_margin.sum().y - 4.;
+    let visible = (room / CONTROL_HEIGHT).floor().clamp(1., count.max(1) as f32);
+    let gap = ((room - visible * CONTROL_HEIGHT) / (visible - 1.).max(1.))
+        .floor().clamp(0., ui.spacing().item_spacing.y);
+    ui.spacing_mut().combo_height = visible * CONTROL_HEIGHT + (visible - 1.) * gap;
+    gap
+}
+
 pub(in crate::library_ui) fn choice_field(
     ui: &mut Ui, id: &str, label: &str, value: impl Into<RichText>, width: f32, inset: f32,
     choices: impl FnOnce(&mut Ui),
@@ -158,6 +173,17 @@ pub(in crate::library_ui) fn menu_anchor(ui: &mut Ui, label: &str, inset: f32) -
     let padding = (CONTROL_HEIGHT / 2. - line.mesh_bounds.center().y).round().clamp(0., maximum);
     let response = ui.scope(|ui| {
         ui.spacing_mut().button_padding = vec2(inset, padding);
+        ui.add(chevron_button(ui, label))
+    }).inner;
+    finish_menu_button(ui, response, label, inset + 6.)
+}
+
+/// Match an adjacent choice field's line box, independent of descenders in
+/// the translated menu caption. The chevron and popup keep their usual anchor.
+pub(in crate::library_ui) fn inline_menu_anchor(ui: &mut Ui, label: &str, inset: f32) -> Response {
+    let response = ui.scope(|ui| {
+        let height = ui.text_style_height(&egui::TextStyle::Button);
+        align_choice_contents(ui, inset, height);
         ui.add(chevron_button(ui, label))
     }).inner;
     finish_menu_button(ui, response, label, inset + 6.)

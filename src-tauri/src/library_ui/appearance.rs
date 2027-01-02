@@ -7,7 +7,7 @@ use eframe::egui::{
 mod theme;
 mod fields;
 pub(crate) use fields::{ListFocus, down_from_search, file_search_hint, list_key_target, primary_button, search_field, select_search_text};
-pub(super) use fields::{CONTROL_HEIGHT, align_choice_contents, choice_field, configured_menu_control, menu_anchor, menu_control, primary_button_with_labels};
+pub(super) use fields::{CONTROL_HEIGHT, align_choice_contents, choice_field, configured_menu_control, fit_choice_popup, inline_menu_anchor, menu_anchor, menu_control, primary_button_with_labels};
 pub(super) use fields::search_field_with_bottom_inset;
 pub(super) use theme::{Palette, ThemeChoice};
 pub(super) const TEXT_BUTTON_INSET: f32 = 12.;

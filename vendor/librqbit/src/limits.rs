@@ -10,6 +10,18 @@ use tokio::sync::Notify;
 mod budget;
 use budget::Budget;
 
+/// One-shot pause rule validated before a new transfer is registered.
+/// Zero disables it, u16::MAX pauses on completion, other values are
+/// hundredths of the upload/download ratio.
+#[derive(Default)]
+pub struct InitialShareTarget(pub(crate) u16);
+
+impl InitialShareTarget {
+    pub fn new(value: u16) -> Option<Self> {
+        crate::session_persistence::valid_share_target(value).then_some(Self(value))
+    }
+}
+
 #[derive(Default, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LimitsConfig {
     pub upload_bps: Option<NonZeroU32>,
